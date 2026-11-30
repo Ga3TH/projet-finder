@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import type { FormEvent } from 'react'
+import type { ChangeEvent, FormEventHandler } from 'react'
 import { API } from '../config'
 import {
   estReponseConnexion,
@@ -23,7 +23,14 @@ function ConnexionPage({ jeton, onConnexion }: ConnexionPageProps) {
     return <Navigate to="/mes-reservations" replace />
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const changerEmail = (event: ChangeEvent<HTMLInputElement>) => {
+    setEmail(event.target.value)
+  }
+  const changerMotDePasse = (event: ChangeEvent<HTMLInputElement>) => {
+    setMotDePasse(event.target.value)
+  }
+
+  const handleSubmit: FormEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault()
     setErreur('')
 
@@ -85,7 +92,7 @@ function ConnexionPage({ jeton, onConnexion }: ConnexionPageProps) {
             <input
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={changerEmail}
               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none ring-0 placeholder:text-slate-500 focus:border-indigo-400"
               placeholder="a.morel@mail.example"
             />
@@ -96,7 +103,7 @@ function ConnexionPage({ jeton, onConnexion }: ConnexionPageProps) {
             <input
               type="password"
               value={motDePasse}
-              onChange={(event) => setMotDePasse(event.target.value)}
+              onChange={changerMotDePasse}
               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none ring-0 placeholder:text-slate-500 focus:border-indigo-400"
               placeholder="Voyage-2026!"
             />

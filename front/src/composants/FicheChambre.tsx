@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type {
+  ChangeEvent,
+  FormEventHandler,
+} from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { API } from '../config'
 import { messageErreurApi, type Chambre, type Hotel } from '../types'
@@ -34,7 +37,14 @@ function FicheChambre({
   const [envoi, setEnvoi] = useState(false)
   const envoiEnCours = useRef(false)
 
-  async function reserver(event: FormEvent<HTMLFormElement>) {
+  const changerDateDebut = (event: ChangeEvent<HTMLInputElement>) => {
+    setDateDebut(event.target.value)
+  }
+  const changerDateFin = (event: ChangeEvent<HTMLInputElement>) => {
+    setDateFin(event.target.value)
+  }
+
+  const reserver: FormEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault()
     setErreur('')
 
@@ -126,7 +136,7 @@ function FicheChambre({
               type="date"
               required
               value={dateDebut}
-              onChange={(event) => setDateDebut(event.target.value)}
+              onChange={changerDateDebut}
               className={classeChamp}
             />
           </label>
@@ -136,7 +146,7 @@ function FicheChambre({
               type="date"
               required
               value={dateFin}
-              onChange={(event) => setDateFin(event.target.value)}
+              onChange={changerDateFin}
               className={classeChamp}
             />
           </label>

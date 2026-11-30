@@ -1,3 +1,4 @@
+import type { MouseEventHandler } from 'react'
 import type { Chambre } from '../types'
 
 interface ListeChambresProps {
@@ -11,6 +12,12 @@ function ListeChambres({
   chambreSelectionneeId,
   onSelectionner,
 }: ListeChambresProps) {
+  const creerGestionnaireSelection = (
+    chambreId: number,
+  ): MouseEventHandler<HTMLButtonElement> => () => {
+    onSelectionner(chambreId)
+  }
+
   if (chambres.length === 0) {
     return <p className="text-slate-400">Aucune chambre à afficher.</p>
   }
@@ -26,7 +33,7 @@ function ListeChambres({
             <button
               type="button"
               aria-pressed={chambre.id === chambreSelectionneeId}
-              onClick={() => onSelectionner(chambre.id)}
+              onClick={creerGestionnaireSelection(chambre.id)}
               className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900 px-4 py-3 text-left transition hover:border-slate-600 hover:bg-slate-800 aria-pressed:border-indigo-400 aria-pressed:bg-indigo-500/10"
             >
               <span>

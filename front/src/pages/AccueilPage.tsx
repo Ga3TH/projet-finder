@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEventHandler } from 'react'
 import { API } from '../config'
 import FicheChambre from '../composants/FicheChambre'
 import FicheHotel from '../composants/FicheHotel'
@@ -131,7 +131,7 @@ function AccueilPage({ jeton, onJetonInvalide }: AccueilPageProps) {
     return () => controller.abort()
   }, [criteresValides, versionRecherche])
 
-  function rechercherAvecCriteres(event: FormEvent<HTMLFormElement>) {
+  const rechercherAvecCriteres: FormEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault()
     setErreurFormulaire(null)
 
@@ -147,6 +147,8 @@ function AccueilPage({ jeton, onJetonInvalide }: AccueilPageProps) {
     setCriteresValides({ ...criteres })
     setVersionRecherche((version) => version + 1)
   }
+
+  const fermerFicheChambre = () => setChambreSelectionneeId(null)
 
   const chambreSelectionnee = chambres.find(
     (chambre) => chambre.id === chambreSelectionneeId,
@@ -206,7 +208,7 @@ function AccueilPage({ jeton, onJetonInvalide }: AccueilPageProps) {
               onJetonInvalide={onJetonInvalide}
               dateDebutInitiale={criteresValides.date_debut}
               dateFinInitiale={criteresValides.date_fin}
-              onFermer={() => setChambreSelectionneeId(null)}
+              onFermer={fermerFicheChambre}
             />
           )}
         </>

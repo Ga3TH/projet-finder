@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import type { MouseEventHandler } from 'react'
 import { API } from '../config'
 import {
   messageErreurApi,
@@ -117,7 +118,7 @@ function MesReservationsPage({
     }
   }, [jeton, navigate, onJetonInvalide, versionListe])
 
-  async function annulerReservation(reservationId: number) {
+  const annulerReservation = async (reservationId: number) => {
     if (annulationEnCours.current) {
       return
     }
@@ -171,6 +172,12 @@ function MesReservationsPage({
       annulationEnCours.current = false
       setAnnulationEnCoursId(null)
     }
+  }
+
+  const creerGestionnaireAnnulation = (
+    reservationId: number,
+  ): MouseEventHandler<HTMLButtonElement> => () => {
+    void annulerReservation(reservationId)
   }
 
   return (
@@ -238,7 +245,7 @@ function MesReservationsPage({
                 <button
                   type="button"
                   disabled={annulationEnCoursId !== null}
-                  onClick={() => annulerReservation(reservation.id)}
+                  onClick={creerGestionnaireAnnulation(reservation.id)}
                   className="mt-4 rounded-lg border border-red-500/40 px-3 py-2 text-sm font-medium text-red-300 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {annulationEnCoursId === reservation.id

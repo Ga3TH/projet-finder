@@ -18,7 +18,9 @@ function FormulaireRecherche({
   onChanger,
   onRechercher,
 }: FormulaireRechercheProps) {
-  function changer(event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
+  const changer = (
+    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => {
     const { name, value } = event.target
     onChanger({ ...criteres, [name]: value })
   }

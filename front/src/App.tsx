@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode } from 'react'
 import {
   BrowserRouter,
   NavLink,
@@ -30,7 +30,7 @@ function App() {
   const navigate = useNavigate()
   const [jeton, setJeton] = useState<string | null>(null)
 
-  function deconnecter() {
+  const deconnecter: MouseEventHandler<HTMLButtonElement> = () => {
     setJeton(null)
     navigate('/', { replace: true })
   }
