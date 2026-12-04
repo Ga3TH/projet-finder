@@ -29,12 +29,13 @@ npm run db:seed
 - `npm run dev` : démarrer en mode développement.
 - `npm start` : démarrer le serveur.
 - `npm run check` : vérifier la syntaxe JavaScript.
-- `npm test` : lancer les 10 tests d'intégration Vitest/Supertest.
+- `npm test` : lancer les tests d'intégration Vitest/Supertest.
 - `npm run test:coverage` : afficher la couverture V8 des routes Express.
 
 Les tests appellent les vraies routes Express et vérifient les erreurs HTTP
-avec les données seedées. Ils lisent la base MySQL configurée par
-`DATABASE_URL`, mais ne créent, ne modifient et ne suppriment aucune donnée.
+avec les données seedées. Ils utilisent la base MySQL configurée par
+`DATABASE_URL` et créent puis suppriment des données temporaires ; exécute-les
+uniquement sur une base de test dédiée.
 La recette client est décrite dans `docs/recette.md`. Le serveur répond à
 `GET /health` avec `{"statut":"ok"}`.
 
@@ -49,8 +50,7 @@ npm run test:coverage
 ```
 
 Le seed remplace les données Finder de cette base ; garde donc une base de test
-dédiée. `npm test` doit afficher 10 tests d'API réussis (plus le test-exemple
-Vitest). Le rapport de couverture concerne `src/app.js`.
+dédiée. Le rapport de couverture concerne `src/app.js`.
 
 ## Ouvrir Swagger
 
@@ -80,6 +80,11 @@ réglage précédent.
 - `GET /hotels`, `GET /hotels/:id`
 - `GET /chambres`, `GET /chambres/:id`, `GET /hotels/:id/chambres`
 - `POST /chambres`, `PATCH /chambres/:id`, `DELETE /chambres/:id`
-- `POST /auth/register`, `POST /auth/login`, `GET /me`
+- `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me`
 - `POST /reservations`, `GET /reservations/mine`, `GET /reservations/received`
 - `PATCH /reservations/:id`, `DELETE /reservations/:id`
+
+Les demandes de réservation enregistrent le nombre de personnes et la demande
+spéciale. Après toute évolution du schéma, `npx prisma migrate deploy` applique
+la migration correspondante ; le nouveau champ de réservation conserve une
+valeur par défaut pour les réservations déjà en base.

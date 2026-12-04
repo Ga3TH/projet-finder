@@ -28,10 +28,14 @@ describe("Reservations", () => {
           chambreId: 1,
           dateDebut: "2099-06-10",
           dateFin: "2099-06-12",
+          nbPersonnes: 1,
+          demandeSpeciale: "Lit bébé",
         });
 
       expect(creation.status).toBe(201);
       expect(creation.body.statut).toBe("en_attente");
+      expect(creation.body.nbPersonnes).toBe(1);
+      expect(creation.body.demandeSpeciale).toBe("Lit bébé");
       reservationId = creation.body.id;
 
       const reservations = await request(app)
@@ -82,6 +86,7 @@ describe("Reservations", () => {
           chambreId: 1,
           dateDebut: "2099-06-14",
           dateFin: "2099-06-16",
+          nbPersonnes: 1,
         });
 
       expect(creation.status).toBe(201);
@@ -127,6 +132,7 @@ describe("Reservations", () => {
         chambreId: "texte",
         dateDebut: "",
         dateFin: "",
+        nbPersonnes: "1",
       });
 
     expect(reponse.status).toBe(400);
@@ -141,6 +147,7 @@ describe("Reservations", () => {
         chambreId: 1,
         dateDebut: "pas-une-date",
         dateFin: "2099-06-12",
+        nbPersonnes: 1,
       });
 
     const datesDansLeMauvaisOrdre = await request(app)
@@ -150,6 +157,7 @@ describe("Reservations", () => {
         chambreId: 1,
         dateDebut: "2099-06-12",
         dateFin: "2099-06-10",
+        nbPersonnes: 1,
       });
 
     expect(datesInvalides.status).toBe(400);
@@ -167,9 +175,40 @@ describe("Reservations", () => {
         chambreId: 999999,
         dateDebut: "2099-06-10",
         dateFin: "2099-06-12",
+        nbPersonnes: 1,
       });
 
     expect(reponse.status).toBe(404);
+    expect(reponse.body).toHaveProperty("erreur");
+  });
+
+  it("refuse un nombre de voyageurs supérieur à la capacité de la chambre", async () => {
+    const reponse = await request(app)
+      .post("/reservations")
+      .set("Authorization", "Bearer " + jetons.jetonVoyageur)
+      .send({
+        chambreId: 1,
+        dateDebut: "2099-06-10",
+        dateFin: "2099-06-12",
+        nbPersonnes: 1000,
+      });
+
+    expect(reponse.status).toBe(400);
+    expect(reponse.body).toHaveProperty("erreur");
+  });
+
+  it("refuse une réservation qui chevauche une réservation confirmée", async () => {
+    const reponse = await request(app)
+      .post("/reservations")
+      .set("Authorization", "Bearer " + jetons.jetonVoyageur)
+      .send({
+        chambreId: 4,
+        dateDebut: "2026-10-10",
+        dateFin: "2026-10-12",
+        nbPersonnes: 1,
+      });
+
+    expect(reponse.status).toBe(409);
     expect(reponse.body).toHaveProperty("erreur");
   });
 
@@ -181,7 +220,7 @@ describe("Reservations", () => {
         statut: "confirmee",
       });
 
-    expect(reponse.status).toBe(400);
+    expect(reponse.status).toBe(404);
     expect(reponse.body).toHaveProperty("erreur");
   });
 
@@ -214,7 +253,7 @@ describe("Reservations", () => {
       .delete("/reservations/abc")
       .set("Authorization", "Bearer " + jetons.jetonVoyageur);
 
-    expect(reponse.status).toBe(400);
+    expect(reponse.status).toBe(404);
     expect(reponse.body).toHaveProperty("erreur");
   });
 

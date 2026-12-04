@@ -18,11 +18,7 @@ const app = express();
 const PORT = process.env.PORT ?? 3000;
 
 app.use(express.json());
-app.use(
-  cors({
-    origin: process.env.FRONTEND_ORIGIN ?? "http://localhost:5173",
-  }),
-);
+app.use(cors({ origin: ["http://localhost:5173"] }));
 
 const swaggerSpec = swaggerJsdoc({
   definition: {
@@ -70,5 +66,24 @@ app.use(authRouter);
 app.use(reservationsRouter);
 app.use(chambresRouter);
 app.use(adminRouter);
+
+app.use((req, res) => {
+  res.status(404).json({ erreur: "Route introuvable" });
+});
+
+app.use((erreur, req, res, next) => {
+  const statut =
+    Number.isInteger(erreur.status) && erreur.status >= 400 && erreur.status < 600
+      ? erreur.status
+      : 500;
+
+  if (statut >= 500) {
+    console.error(erreur);
+  }
+
+  res.status(statut).json({
+    erreur: statut >= 500 ? "Erreur interne du serveur" : erreur.message,
+  });
+});
 
 export { app, prisma };

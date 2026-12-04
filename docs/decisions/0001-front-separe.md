@@ -9,7 +9,7 @@ Finder possède déjà une API Express dans `api/`. Le Sprint 2 ajoute une inter
 ## Décision
 
 Le frontend React/Vite reste dans `front/`, séparé de l'API Express dans `api/`.
-L'URL de l'API est centralisée dans `front/src/config.js`.
+L'URL de l'API est centralisée dans `front/src/config.ts`.
 
 ## Alternatives écartées
 

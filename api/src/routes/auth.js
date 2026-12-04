@@ -2,7 +2,7 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { Router } from "express";
 import prisma from "../prisma.js";
-import { authentifier, exigeRole, validerSchema } from "../middlewares.js";
+import { JWT_SECRET, authentifier, exigeRole, validerSchema } from "../middlewares.js";
 import {
   schemaLogin,
   schemaRegister,
@@ -10,7 +10,6 @@ import {
 } from "../schemas.js";
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret";
 
 /**
  * @openapi
@@ -18,7 +17,7 @@ const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret";
  *   post:
  *     tags: [Authentification]
  *     summary: Créer un compte
- *     description: Le rôle est facultatif et vaut voyageur par défaut.
+ *     description: Crée toujours un compte voyageur ; un rôle envoyé dans le corps est ignoré.
  *     operationId: inscrireCompte
  *     requestBody:
  *       required: true
@@ -43,7 +42,9 @@ const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret";
  *               $ref: '#/components/schemas/Erreur'
  */
 router.post("/auth/register", validerSchema(schemaRegister), async (req, res) => {
-  const { email, motDePasse, nom, prenom, role, hotelId, telephone } = req.body;
+  // Le rôle et l'hôtel ne sont JAMAIS lus dans le corps :
+  // une inscription crée toujours un voyageur (un hôtelier n'est créé que par le seed).
+  const { email, motDePasse, nom, prenom, telephone } = req.body;
   const emailFinal = String(email ?? "").trim().toLowerCase();
 
   const compteExistant = await prisma.comptes.findUnique({
@@ -60,8 +61,8 @@ router.post("/auth/register", validerSchema(schemaRegister), async (req, res) =>
       motDePasse: await bcrypt.hash(motDePasse, 10),
       nom: nom ?? "",
       prenom: prenom ?? "",
-      role: role ?? "voyageur",
-      hotelId: hotelId ? Number(hotelId) : null,
+      role: "voyageur",
+      hotelId: null,
       telephone: telephone ?? null,
     },
   });
@@ -72,6 +73,7 @@ router.post("/auth/register", validerSchema(schemaRegister), async (req, res) =>
       id: compte.id,
       email: compte.email,
       role: compte.role,
+      hotelId: compte.hotelId,
     },
   });
 });
@@ -136,9 +138,28 @@ router.post("/auth/login", validerSchema(schemaLogin), async (req, res) => {
       id: compte.id,
       email: compte.email,
       role: compte.role,
+      hotelId: compte.hotelId,
     },
   });
 });
+
+/**
+ * @openapi
+ * /auth/logout:
+ *   post:
+ *     tags: [Authentification]
+ *     summary: Terminer la session côté client
+ *     description: Le JWT reste valide jusqu'à son expiration ; le client doit l'oublier.
+ *     operationId: deconnecterCompte
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       '204':
+ *         description: Déconnexion acceptée.
+ *       '401':
+ *         $ref: '#/components/responses/Erreur401'
+ */
+router.post("/auth/logout", authentifier, (req, res) => res.status(204).end());
 
 /**
  * @openapi

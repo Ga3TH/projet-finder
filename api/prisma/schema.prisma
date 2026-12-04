@@ -69,6 +69,8 @@ model Reservations {
   compte     Comptes  @relation(fields: [compteId], references: [id])
   dateDebut  DateTime @map("date_debut")
   dateFin    DateTime @map("date_fin")
+  nbPersonnes Int     @default(1) @map("nb_personnes")
+  demandeSpeciale String? @map("demande_speciale") @db.VarChar(500)
   statut     String
 
   @@map("reservation")

@@ -9,13 +9,16 @@
  *         erreur:
  *           type: string
  *           example: Corps invalide
- *         details:
+ *         erreurs:
  *           type: array
+ *           description: Issues Zod (400 de validation uniquement).
  *           items:
  *             type: object
  *             properties:
- *               chemin:
- *                 type: string
+ *               path:
+ *                 type: array
+ *                 items:
+ *                   type: string
  *               message:
  *                 type: string
  *     Hotel:
@@ -61,6 +64,8 @@
  *           type: string
  *         disponible:
  *           type: boolean
+ *         hotel:
+ *           $ref: '#/components/schemas/Hotel'
  *     ComptePublic:
  *       type: object
  *       properties:
@@ -72,6 +77,9 @@
  *         role:
  *           type: string
  *           enum: [voyageur, hotelier, admin]
+ *         hotelId:
+ *           type: integer
+ *           nullable: true
  *     Profil:
  *       allOf:
  *         - $ref: '#/components/schemas/ComptePublic'
@@ -99,6 +107,12 @@
  *         dateFin:
  *           type: string
  *           format: date-time
+ *         nbPersonnes:
+ *           type: integer
+ *           minimum: 1
+ *         demandeSpeciale:
+ *           type: string
+ *           nullable: true
  *         statut:
  *           type: string
  *           enum: [en_attente, confirmee, refusee, annulee]
@@ -131,11 +145,10 @@
  *           minLength: 1
  *         role:
  *           type: string
- *           enum: [voyageur, hotelier, admin]
- *           default: voyageur
+ *           description: Ignoré, le rôle est toujours voyageur.
  *         hotelId:
  *           type: integer
- *           minimum: 1
+ *           description: Ignoré, hotelId vaut toujours null.
  *         telephone:
  *           type: string
  *     Connexion:
@@ -148,21 +161,17 @@
  *           format: email
  *         motDePasse:
  *           type: string
- *           minLength: 6
  *     ChambreCreation:
  *       type: object
  *       additionalProperties: false
- *       required: [hotelId, numero, categorie, capacite, prixNuit]
+ *       required: [numero, categorie, capacite, prixNuit]
  *       properties:
- *         hotelId:
- *           type: integer
- *           minimum: 1
  *         numero:
  *           type: integer
  *           minimum: 1
  *         categorie:
  *           type: string
- *           minLength: 1
+ *           enum: [simple, double, familiale, suite]
  *         capacite:
  *           type: integer
  *           minimum: 1
@@ -173,8 +182,8 @@
  *           type: string
  *         disponible:
  *           type: boolean
+ *       description: L'hôtel est déterminé par le compte hôtelier authentifié.
  *       example:
- *         hotelId: 1
  *         numero: 301
  *         categorie: double
  *         capacite: 2
@@ -185,15 +194,12 @@
  *       type: object
  *       additionalProperties: false
  *       properties:
- *         hotelId:
- *           type: integer
- *           minimum: 1
  *         numero:
  *           type: integer
  *           minimum: 1
  *         categorie:
  *           type: string
- *           minLength: 1
+ *           enum: [simple, double, familiale, suite]
  *         capacite:
  *           type: integer
  *           minimum: 1
@@ -210,7 +216,7 @@
  *     ReservationCreation:
  *       type: object
  *       additionalProperties: false
- *       required: [chambreId, dateDebut, dateFin]
+ *       required: [chambreId, dateDebut, dateFin, nbPersonnes]
  *       properties:
  *         chambreId:
  *           type: integer
@@ -221,10 +227,18 @@
  *         dateFin:
  *           type: string
  *           format: date
+ *         nbPersonnes:
+ *           type: integer
+ *           minimum: 1
+ *         demandeSpeciale:
+ *           type: string
+ *           maxLength: 500
  *       example:
  *         chambreId: 4
  *         dateDebut: '2027-06-10'
  *         dateFin: '2027-06-12'
+ *         nbPersonnes: 2
+ *         demandeSpeciale: Lit bébé si disponible.
  *     ReservationModification:
  *       type: object
  *       additionalProperties: false
@@ -232,7 +246,7 @@
  *       properties:
  *         statut:
  *           type: string
- *           enum: [en_attente, confirmee, refusee, annulee]
+ *           enum: [confirmee, refusee]
  *     ModificationProfilVoyageur:
  *       type: object
  *       additionalProperties: false

@@ -44,6 +44,33 @@ describe("Authentification et profils", () => {
     expect(profil.body.email).toBe(voyageur.email);
   });
 
+  it("Complement — la déconnexion exige un jeton et renvoie 204", async () => {
+    const sansJeton = await request(app).post("/auth/logout");
+    const avecJeton = await request(app)
+      .post("/auth/logout")
+      .set("Authorization", "Bearer " + jetons.jetonVoyageur);
+    const profilApresDeconnexion = await request(app)
+      .get("/me")
+      .set("Authorization", "Bearer " + jetons.jetonVoyageur);
+
+    expect(sansJeton.status).toBe(401);
+    expect(avecJeton.status).toBe(204);
+    expect(avecJeton.text).toBe("");
+    expect(profilApresDeconnexion.status).toBe(200);
+  });
+
+  it("recette TA-003 — refuse un mot de passe de 7 caractères", async () => {
+    const reponse = await request(app)
+      .post("/auth/register")
+      .send({
+        email: "court-" + Date.now() + "@example.test",
+        motDePasse: "1234567",
+      });
+
+    expect(reponse.status).toBe(400);
+    expect(reponse.body).toHaveProperty("erreur");
+  });
+
   it("Complement 05 — refuse une inscription incorrecte ou déjà utilisée", async () => {
     const inscriptionIncorrecte = await request(app)
       .post("/auth/register")
@@ -143,7 +170,7 @@ describe("Authentification et profils", () => {
     expect(hotelierSurRouteVoyageur.status).toBe(403);
     expect(hotelierSurRouteVoyageur.body).toHaveProperty("erreur");
 
-    expect(chambrePourUnAutreHotel.status).toBe(403);
+    expect(chambrePourUnAutreHotel.status).toBe(400);
     expect(chambrePourUnAutreHotel.body).toHaveProperty("erreur");
   });
 
@@ -234,7 +261,7 @@ describe("Authentification et profils", () => {
 
       expect(inscription.status).toBe(201);
       expect(inscription.body.compte.email).toBe(email);
-      expect(inscription.body.compte.role).toBe("hotelier");
+      expect(inscription.body.compte.role).toBe("voyageur");
     } finally {
       await prisma.comptes.deleteMany({
         where: {

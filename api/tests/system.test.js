@@ -11,7 +11,7 @@ describe("Etat et documentation", () => {
     const reponse = await request(app).get("/health");
 
     expect(reponse.status).toBe(200);
-    expect(reponse.body).toEqual({ statut: "ok" });
+    expect(reponse.body).toEqual({ ok: true });
   });
 
   it("autorise le front local à appeler l'API depuis son origine", async () => {
@@ -35,13 +35,26 @@ describe("Etat et documentation", () => {
     expect(reponse.headers["access-control-allow-origin"]).toBe(origine);
   });
 
+  it("renvoie les erreurs inconnues et les JSON mal formés au format API", async () => {
+    const routeInconnue = await request(app).get("/route-inconnue");
+    const corpsInvalide = await request(app)
+      .post("/auth/login")
+      .set("Content-Type", "application/json")
+      .send("{");
+
+    expect(routeInconnue.status).toBe(404);
+    expect(routeInconnue.body).toEqual({ erreur: "Route introuvable" });
+    expect(corpsInvalide.status).toBe(400);
+    expect(corpsInvalide.body).toHaveProperty("erreur");
+  });
+
   it("Complement 23 — affiche l'état de l'API et sa documentation", async () => {
     const etat = await request(app).get("/health");
     const documentation = await request(app).get("/docs/openapi.json");
 
     expect(etat.status).toBe(200);
     expect(etat.body).toEqual({
-      statut: "ok",
+      ok: true,
     });
 
     expect(documentation.status).toBe(200);

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import prisma from "../prisma.js";
-import { authentifier, exigeRole, validerSchema } from "../middlewares.js";
+import { authentifier, exigeRole, lireId, validerSchema } from "../middlewares.js";
 import { schemaChambre, schemaUpdateChambre } from "../schemas.js";
 
 const router = Router();
@@ -40,21 +40,15 @@ router.post(
   exigeRole("hotelier"),
   validerSchema(schemaChambre),
   async (req, res) => {
-    const { hotelId, numero, categorie, capacite, prixNuit, description, disponible } = req.body;
+    const { numero, categorie, capacite, prixNuit, description, disponible } = req.body;
 
     if (req.user.hotelId === null || req.user.hotelId === undefined) {
       return res.status(403).json({ erreur: "Aucun hôtel associé à ce compte" });
     }
 
-    if (Number(hotelId) !== Number(req.user.hotelId)) {
-      return res.status(403).json({
-        erreur: "Vous ne pouvez modifier que les chambres de votre hôtel",
-      });
-    }
-
     const chambre = await prisma.chambres.create({
       data: {
-        hotelId: Number(hotelId),
+        hotelId: Number(req.user.hotelId),
         numero: Number(numero),
         categorie: String(categorie),
         capacite: Number(capacite),
@@ -113,14 +107,10 @@ router.patch(
   exigeRole("hotelier"),
   validerSchema(schemaUpdateChambre),
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = lireId(req.params.id);
 
-    if (!Number.isInteger(id)) {
-      return res.status(400).json({ erreur: "Identifiant invalide" });
-    }
-
-    if (req.user.hotelId === null || req.user.hotelId === undefined) {
-      return res.status(403).json({ erreur: "Aucun hôtel associé à ce compte" });
+    if (!id) {
+      return res.status(404).json({ erreur: "Chambre introuvable" });
     }
 
     const chambreExistante = await prisma.chambres.findUnique({
@@ -131,6 +121,7 @@ router.patch(
       return res.status(404).json({ erreur: "Chambre introuvable" });
     }
 
+    // 404 d'abord, puis 403 (y compris si l'hôtelier n'a aucun hôtel)
     if (chambreExistante.hotelId !== Number(req.user.hotelId)) {
       return res.status(403).json({
         erreur: "Vous ne pouvez modifier que les chambres de votre hôtel",
@@ -194,14 +185,10 @@ router.delete(
   authentifier,
   exigeRole("hotelier"),
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = lireId(req.params.id);
 
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ erreur: "Identifiant invalide" });
-    }
-
-    if (req.user.hotelId === null || req.user.hotelId === undefined) {
-      return res.status(403).json({ erreur: "Aucun hôtel associé à ce compte" });
+    if (!id) {
+      return res.status(404).json({ erreur: "Chambre introuvable" });
     }
 
     const chambre = await prisma.chambres.findUnique({ where: { id } });

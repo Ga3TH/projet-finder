@@ -1,11 +1,12 @@
 import type { ChangeEvent, FormEventHandler } from 'react'
 import type { CriteresRecherche } from '../types'
+import { DATE_MAX } from '../dates'
 
 const categories = ['simple', 'double', 'familiale', 'suite']
 
-const classeLabel = 'flex flex-col gap-1 text-sm font-medium text-slate-400'
+const classeLabel = 'flex flex-col gap-1 text-sm font-medium text-slate-300'
 const classeChamp =
-  'rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/30'
+  'champ'
 
 interface FormulaireRechercheProps {
   criteres: CriteresRecherche
@@ -28,7 +29,7 @@ function FormulaireRecherche({
   return (
     <form
       onSubmit={onRechercher}
-      className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900 p-5 sm:grid-cols-2 lg:grid-cols-3"
+      className="carte grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
     >
       <label className={classeLabel}>
         Hôtel
@@ -45,6 +46,7 @@ function FormulaireRecherche({
         <input
           type="date"
           name="date_debut"
+          max={DATE_MAX}
           value={criteres.date_debut}
           onChange={changer}
           className={classeChamp}
@@ -55,6 +57,8 @@ function FormulaireRecherche({
         <input
           type="date"
           name="date_fin"
+          min={criteres.date_debut || undefined}
+          max={DATE_MAX}
           value={criteres.date_fin}
           onChange={changer}
           className={classeChamp}
@@ -100,7 +104,7 @@ function FormulaireRecherche({
       </label>
       <button
         type="submit"
-        className="rounded-lg bg-indigo-500 px-4 py-2 font-semibold text-white transition hover:bg-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-300 sm:col-span-2 lg:col-span-3"
+        className="btn-primaire sm:col-span-2 lg:col-span-3"
       >
         Rechercher
       </button>

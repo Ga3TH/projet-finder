@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+﻿import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import { app, prisma, comptes, voyageur, hotelier, jetons, initialiserTests } from "./helpers.js";
@@ -36,9 +36,8 @@ describe("Chambres", () => {
         .post("/chambres")
         .set("Authorization", "Bearer " + jetons.jetonHotelier)
         .send({
-          hotelId: hotelier.hotel_id,
           numero: 99999,
-          categorie: "test",
+          categorie: "double",
           capacite: 1,
           prixNuit: 50,
           description: "Chambre temporaire",
@@ -72,7 +71,7 @@ describe("Chambres", () => {
     const idInvalide = await request(app).get("/chambres/invalide");
     const chambreAbsente = await request(app).get("/chambres/999999");
 
-    expect(idInvalide.status).toBe(400);
+    expect(idInvalide.status).toBe(404);
     expect(idInvalide.body).toHaveProperty("erreur");
 
     expect(chambreAbsente.status).toBe(404);
@@ -114,7 +113,7 @@ describe("Chambres", () => {
         prixNuit: 100,
       });
 
-    expect(reponse.status).toBe(400);
+    expect(reponse.status).toBe(404);
     expect(reponse.body).toHaveProperty("erreur");
   });
 
@@ -135,7 +134,7 @@ describe("Chambres", () => {
       .delete("/chambres/abc")
       .set("Authorization", "Bearer " + jetons.jetonHotelier);
 
-    expect(reponse.status).toBe(400);
+    expect(reponse.status).toBe(404);
     expect(reponse.body).toHaveProperty("erreur");
   });
 
@@ -150,7 +149,7 @@ describe("Chambres", () => {
 
   it("Complement 25 — cherche des chambres avec des filtres simples", async () => {
     const parIdEtPrix = await request(app).get(
-      "/chambres?hotel=1&prix_max=500",
+      "/chambres?hotel=1&prix_max=500&capacite=2",
     );
     const parNomHotel = await request(app).get("/chambres?hotel=Amor");
     const parAncienPrix = await request(app).get("/chambres?prixmax=500");
@@ -163,6 +162,26 @@ describe("Chambres", () => {
 
     expect(parAncienPrix.status).toBe(200);
     expect(Array.isArray(parAncienPrix.body)).toBe(true);
+
+    expect(
+      parIdEtPrix.body.every((chambre) => chambre.capacite >= 2),
+    ).toBe(true);
+  });
+
+  it("Complement — rejette les critères de recherche invalides", async () => {
+    const categorieInconnue = await request(app).get(
+      "/chambres?categorie=palace",
+    );
+    const capaciteInvalide = await request(app).get(
+      "/chambres?capacite=beaucoup",
+    );
+    const datesIncompletes = await request(app).get(
+      "/chambres?date_debut=2026-10-10",
+    );
+
+    expect(categorieInconnue.status).toBe(400);
+    expect(capaciteInvalide.status).toBe(400);
+    expect(datesIncompletes.status).toBe(400);
   });
 
   it("Complement 30 — refuse la gestion des chambres sans hôtel associé", async () => {
@@ -180,9 +199,8 @@ describe("Chambres", () => {
       .post("/chambres")
       .set("Authorization", "Bearer " + jetonSansHotel)
       .send({
-        hotelId: 1,
         numero: 9999,
-        categorie: "test",
+        categorie: "double",
         capacite: 1,
         prixNuit: 50,
       });

@@ -1,10 +1,45 @@
-# Finder
+﻿# Finder
 
 Application de réservation de chambres d'hôtel pour le groupement **Amor,
 Byzance et Caraïbes**, réalisée en BTS SIO.
 
-Ce README suffit pour installer, lancer, tester et comprendre le projet sur
-n'importe quel poste Windows. Suis les sections dans l'ordre.
+Finder permet de chercher une chambre d'hôtel, de la réserver (voyageur) et
+de traiter les demandes reçues (hôtelier).
+
+## Démarrage rapide
+
+Prérequis : Node.js 24, MySQL démarré, base `finder_local` créée (détails en
+[section 4](#4-installation-pas-à-pas)).
+
+API (terminal 1) :
+
+```powershell
+cd api
+npm install
+Copy-Item .env.example .env      # puis remplir DATABASE_URL et JWT_SECRET
+npx prisma migrate dev
+npx prisma db seed
+npm run dev
+curl.exe http://localhost:3000/health     # dans un autre terminal : {"ok":true}
+```
+
+Frontend (terminal 2) :
+
+```powershell
+cd front
+npm install
+npm run dev                      # ouvre http://localhost:5173
+```
+
+- Documentation Swagger de l'API : <http://localhost:3000/docs>
+- Tests de l'API : `cd api` puis `npm test`
+
+Dossiers : `api/` (API Express + Prisma), `front/` (React + Vite),
+`docs/` (spec, recette, architecture, décisions). Détail en
+[section 11](#11-structure-du-projet).
+
+Le reste de ce README détaille l'installation sur un poste Windows, les
+routes, la base et les problèmes courants.
 
 ## Sommaire
 
@@ -72,7 +107,7 @@ Navigateur ──► front/ (React + Vite)  http://localhost:5173
 | --- | --- |
 | API | Node.js, Express 5, Prisma 6, MySQL 8, JWT, bcrypt, Zod, Swagger |
 | Frontend | React 19, Vite 8, oxlint |
-| Tests | Vitest, Supertest (53 tests d'intégration) |
+| Tests | Vitest, Supertest (58 tests d'intégration) |
 
 ## 3. Installation rapide
 
@@ -211,7 +246,7 @@ FRONTEND_ORIGIN="http://localhost:5173"
 
 | Variable | Rôle |
 | --- | --- |
-| `PORT` | Port de l'API. Garde `3000` : le frontend l'attend dans `front/src/config.js`. |
+| `PORT` | Port de l'API. Garde `3000` : le frontend l'attend dans `front/src/config.ts`. |
 | `DATABASE_URL` | Connexion MySQL : `mysql://utilisateur:motdepasse@hôte:port/base`. |
 | `JWT_SECRET` | Clé qui signe les jetons de connexion. Obligatoire. |
 | `FRONTEND_ORIGIN` | Adresse du frontend autorisée par CORS. |
@@ -285,7 +320,7 @@ il suffit de démarrer MySQL puis de relancer les deux `npm run dev`.
 
 ```powershell
 npm run check          # syntaxe JavaScript
-npm test               # 53 tests Vitest/Supertest
+npm test               # 58 tests Vitest/Supertest
 npm run test:coverage  # tests + couverture de code
 ```
 
@@ -405,7 +440,7 @@ Exemple : <http://localhost:3000/chambres?hotel=Amor&prix_max=120>
 Le frontend est une application React créée avec Vite, dans `front/`. Il ne
 contient aucune donnée : tout vient de l'API.
 
-État d'avancement (voir [docs/SPEC.md](docs/SPEC.md)) :
+État d'avancement (voir [docs/spec.md](docs/spec.md)) :
 
 | Étape du Sprint 2 | État |
 | --- | --- |
@@ -466,16 +501,16 @@ Messages affichés ensuite :
 | --- | --- |
 | Requête en cours | *Chargement des chambres…* |
 | Aucun résultat | *Aucune chambre à afficher.* |
-| Hôtel recherché introuvable | *Aucun hôtel ne correspond à « … ».* |
+| Hôtel recherché introuvable | un message d'erreur API, formulaire toujours utilisable |
 | L'API renvoie une erreur | le message `erreur` renvoyé par l'API |
 | API arrêtée ou bloquée par CORS | *Impossible de joindre l'API à http://localhost:3000…* |
 
 ### 9.4 Configuration
 
 L'adresse de l'API est définie à un seul endroit,
-[front/src/config.js](front/src/config.js) :
+[front/src/config.ts](front/src/config.ts) :
 
-```js
+```ts
 export const API = 'http://localhost:3000'
 ```
 
@@ -499,8 +534,8 @@ appeler l'API, mets temporairement
 ### 9.6 Faire évoluer le frontend
 
 - un nouveau composant va dans `front/src/composants/`, un fichier par
-  composant, nommé en PascalCase (`FormulaireConnexion.jsx`) ;
-- les appels à l'API utilisent toujours `API` importé de `./config.js`, jamais
+composant, nommé en PascalCase (`FormulaireConnexion.tsx`) ;
+- les appels à l'API utilisent toujours `API` importé de `./config`, jamais
   une adresse écrite en dur ;
 - les routes protégées (par exemple pour l'étape E3) attendent l'en-tête
   `Authorization: Bearer <token>`, avec le `token` renvoyé par
@@ -541,9 +576,11 @@ projet-finder/
 │   └── .env.example        modèle de configuration
 ├── front/                  interface React/Vite
 │   └── src/
-│       ├── App.jsx         page principale et appels à l'API
+│       ├── App.tsx         routeur et état de session
+│       ├── pages/          recherche, inscription, réservation et espaces
 │       ├── composants/     formulaire, listes et fiches
-│       └── config.js       adresse de l'API
+│       ├── types.ts        types de l'API
+│       └── config.ts       adresse de l'API
 └── docs/                   spécification, architecture, recette, décisions
 ```
 
@@ -582,8 +619,8 @@ projet-finder/
 
 ## 14. Documentation complémentaire
 
-- [docs/SPEC.md](docs/SPEC.md) : spécification et avancement des sprints ;
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : architecture de l'API ;
+- [docs/spec.md](docs/spec.md) : spécification et avancement des sprints ;
+- [docs/architecture.md](docs/architecture.md) : architecture de l'API ;
 - [docs/recette.md](docs/recette.md) : tests d'acceptation TA-001 à TA-010 ;
 - [docs/decisions/](docs/decisions/) : décisions techniques (ex. frontend
   séparé de l'API) ;

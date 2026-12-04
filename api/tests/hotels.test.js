@@ -29,7 +29,7 @@ describe("Hotels", () => {
     const idInvalide = await request(app).get("/hotels/invalide");
     const hotelAbsent = await request(app).get("/hotels/999999");
 
-    expect(idInvalide.status).toBe(400);
+    expect(idInvalide.status).toBe(404);
     expect(idInvalide.body).toHaveProperty("erreur");
 
     expect(hotelAbsent.status).toBe(404);

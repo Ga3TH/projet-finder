@@ -1,7 +1,36 @@
 import { Router } from "express";
 import prisma from "../prisma.js";
+import { lireId } from "../middlewares.js";
 
 const router = Router();
+const categoriesAutorisees = new Set(["simple", "double", "familiale", "suite"]);
+
+// 400 avec le même format que validerSchema : { erreur, erreurs: [...] }
+function erreurCritere(res, champ, message) {
+  return res.status(400).json({ erreur: message, erreurs: [{ path: [champ], message }] });
+}
+
+function lireDateISO(valeur) {
+  if (typeof valeur !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(valeur)) {
+    return null;
+  }
+
+  const date = new Date(`${valeur}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === valeur
+    ? date
+    : null;
+}
+
+function lireEntierPositif(valeur, minimum = 0) {
+  if (typeof valeur !== "string" || !/^\d+$/.test(valeur)) {
+    return null;
+  }
+
+  const nombre = Number(valeur);
+  return Number.isSafeInteger(nombre) && nombre >= minimum
+    ? nombre
+    : null;
+}
 
 /**
  * @openapi
@@ -53,10 +82,10 @@ router.get("/hotels", async (req, res) => {
  *         $ref: '#/components/responses/Erreur404'
  */
 router.get("/hotels/:id", async (req, res) => {
-  const id = Number(req.params.id);
+  const id = lireId(req.params.id);
 
-  if (!Number.isInteger(id)) {
-    return res.status(400).json({ erreur: "L'identifiant doit être un entier" });
+  if (!id) {
+    return res.status(404).json({ erreur: "Hôtel introuvable" });
   }
 
   const hotel = await prisma.hotels.findUnique({ where: { id } });
@@ -96,9 +125,9 @@ router.get("/hotels/:id", async (req, res) => {
  *         $ref: '#/components/responses/Erreur404'
  */
 router.get("/hotels/:id/chambres", async (req, res) => {
-  const id = Number(req.params.id);
+  const id = lireId(req.params.id);
 
-  if (!Number.isInteger(id)) {
+  if (!id) {
     return res.status(404).json({ erreur: "Hôtel introuvable" });
   }
 
@@ -108,7 +137,10 @@ router.get("/hotels/:id/chambres", async (req, res) => {
     return res.status(404).json({ erreur: "Hôtel introuvable" });
   }
 
-  const chambres = await prisma.chambres.findMany({ where: { hotelId: id } });
+  const chambres = await prisma.chambres.findMany({
+    where: { hotelId: id },
+    include: { hotel: true },
+  });
   return res.json(chambres);
 });
 
@@ -140,13 +172,16 @@ router.get("/hotels/:id/chambres", async (req, res) => {
  *         $ref: '#/components/responses/Erreur404'
  */
 router.get("/chambres/:id", async (req, res) => {
-  const id = Number(req.params.id);
+  const id = lireId(req.params.id);
 
-  if (!Number.isInteger(id)) {
-    return res.status(400).json({ erreur: "L'identifiant doit être un entier" });
+  if (!id) {
+    return res.status(404).json({ erreur: "Chambre introuvable" });
   }
 
-  const chambre = await prisma.chambres.findUnique({ where: { id } });
+  const chambre = await prisma.chambres.findUnique({
+    where: { id },
+    include: { hotel: true },
+  });
 
   if (!chambre) {
     return res.status(404).json({ erreur: "Chambre introuvable" });
@@ -191,7 +226,7 @@ router.get("/chambres/:id", async (req, res) => {
  *       - name: capacite
  *         in: query
  *         required: false
- *         description: Capacité exacte de la chambre recherchée.
+ *         description: Capacité minimale requise.
  *         schema:
  *           type: integer
  *           minimum: 1
@@ -230,38 +265,58 @@ router.get("/chambres", async (req, res) => {
   const prixMaximal = req.query.prix_max ?? req.query.prixmax;
   const filtre = {};
 
+  if (Boolean(date_debut) !== Boolean(date_fin)) {
+    return erreurCritere(res, "date_fin", "date_debut et date_fin doivent être fournis ensemble");
+  }
+
   if (hotel) {
-    if (!Number.isNaN(Number(hotel))) {
-      filtre.hotelId = Number(hotel);
+    if (typeof hotel !== "string") {
+      return res.status(400).json({ erreur: "Hôtel invalide" });
+    }
+    if (/^\d+$/.test(hotel)) {
+      filtre.hotelId = lireId(hotel) ?? 0; // id hors limites : aucun résultat
     } else {
       filtre.hotel = { nom: { contains: String(hotel) } };
     }
   }
 
   if (prixMaximal) {
-    filtre.prixNuit = { lte: Number(prixMaximal) };
+    const prix = lireEntierPositif(prixMaximal);
+    if (prix === null) {
+      return erreurCritere(res, "prix_max", "prix_max doit être un entier positif");
+    }
+    filtre.prixNuit = { lte: prix };
   }
 
   if (categorie) {
-    filtre.categorie = { contains: String(categorie) };
+    if (
+      typeof categorie !== "string" ||
+      !categoriesAutorisees.has(categorie.toLocaleLowerCase())
+    ) {
+      const message = "Catégorie invalide (simple, double, familiale ou suite)";
+      return erreurCritere(res, "categorie", message);
+    }
+    filtre.categorie = categorie.toLowerCase();
   }
 
   if (capacite) {
-    filtre.capacite = { equals: Number(capacite) };
+    const nombrePersonnes = lireEntierPositif(capacite, 1);
+    if (nombrePersonnes === null) {
+      return erreurCritere(res, "capacite", "capacite doit être un entier positif");
+    }
+    filtre.capacite = { gte: nombrePersonnes };
   }
 
   if (date_debut && date_fin) {
-    const debut = new Date(String(date_debut));
-    const fin = new Date(String(date_fin));
+    const debut = lireDateISO(date_debut);
+    const fin = lireDateISO(date_fin);
 
-    if (Number.isNaN(debut.getTime()) || Number.isNaN(fin.getTime())) {
-      return res.status(400).json({ erreur: "Dates invalides" });
+    if (!debut || !fin) {
+      return erreurCritere(res, "date_debut", "Dates invalides");
     }
 
     if (debut >= fin) {
-      return res.status(400).json({
-        erreur: "date_debut doit être strictement avant date_fin",
-      });
+      return erreurCritere(res, "date_fin", "date_debut doit être strictement avant date_fin");
     }
 
     filtre.reservations = {

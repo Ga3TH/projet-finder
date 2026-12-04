@@ -17,12 +17,12 @@ const router = Router();
  *             schema:
  *               type: object
  *               properties:
- *                 statut:
- *                   type: string
- *                   example: ok
+ *                 ok:
+ *                   type: boolean
+ *                   example: true
  */
 router.get("/health", (req, res) => {
-  res.json({ statut: "ok" });
+  res.json({ ok: true });
 });
 
 export default router;

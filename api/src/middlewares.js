@@ -1,10 +1,16 @@
+import "dotenv/config";
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret";
+// Pas de secret en dur : on refuse de démarrer sans JWT_SECRET
+export const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  throw new Error("JWT_SECRET manquant dans le fichier .env");
+}
 
+// Transitions possibles pour le statut d'une réservation
 export const TRANSITIONS_AUTORISEES = {
-  en_attente: ["confirmee", "refusee"],
-  confirmee: [],
+  en_attente: ["confirmee", "refusee", "annulee"],
+  confirmee: ["annulee"],
   refusee: [],
   annulee: [],
 };
@@ -13,19 +19,21 @@ export function transitionReservationAutorisee(statutActuel, statutVoulu) {
   return (TRANSITIONS_AUTORISEES[statutActuel] ?? []).includes(statutVoulu);
 }
 
+// Lit un id d'URL : renvoie null si ce n'est pas un entier positif valide
+export function lireId(valeur) {
+  const id = Number(valeur);
+  return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : null;
+}
+
 export function validerSchema(schema) {
   return (req, res, next) => {
     const resultat = schema.safeParse(req.body);
 
     if (!resultat.success) {
-      const details = resultat.error.issues.map((erreur) => ({
-        chemin: erreur.path.join(".") || "corps",
-        message: erreur.message,
-      }));
-
+      // erreurs = issues Zod ; erreur = message simple pour garder le format { erreur }
       return res.status(400).json({
         erreur: "Corps invalide",
-        details,
+        erreurs: resultat.error.issues,
       });
     }
 

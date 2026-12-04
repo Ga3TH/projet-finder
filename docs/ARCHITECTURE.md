@@ -1,4 +1,4 @@
-# Architecture du projet Finder
+﻿# Architecture du projet Finder
 
 ## Vue d'ensemble
 
@@ -18,7 +18,7 @@ projet-finder/
 │   ├── .env.example         # modèle de configuration
 │   └── README.md
 ├── docs/
-│   ├── ARCHITECTURE.md
+│   ├── architecture.md
 │   ├── spec.md
 │   └── rgpd/
 ├── front/                  # espace prévu pour le futur front

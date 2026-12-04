@@ -76,6 +76,8 @@ async function main() {
       compteId: r.voyageur_id,
       dateDebut: new Date(r.date_arrivee),
       dateFin: new Date(r.date_depart),
+      nbPersonnes: r.nb_personnes ?? 1,
+      demandeSpeciale: r.demande_speciale || null,
       statut: r.statut,
     })),
   });

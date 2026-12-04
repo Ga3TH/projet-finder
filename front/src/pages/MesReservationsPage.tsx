@@ -26,7 +26,12 @@ const libellesStatut: Record<StatutReservation, string> = {
   refusee: 'Refusée',
   annulee: 'Annulée',
 }
-const intervalleRafraichissement = 5000
+const classesStatut: Record<StatutReservation, string> = {
+  en_attente: 'border-amber-400/50 bg-amber-400/10 text-amber-300',
+  confirmee: 'border-emerald-400/50 bg-emerald-400/10 text-emerald-300',
+  refusee: 'border-red-400/50 bg-red-400/10 text-red-300',
+  annulee: 'border-slate-500/60 bg-slate-500/10 text-slate-300',
+}
 
 interface MesReservationsPageProps {
   jeton: string | null
@@ -49,18 +54,8 @@ function MesReservationsPage({
 
   useEffect(() => {
     const controller = new AbortController()
-    let chargementEnCours = false
 
     async function chargerReservations() {
-      if (!jeton) {
-        navigate('/connexion', { replace: true })
-        return
-      }
-      if (chargementEnCours || annulationEnCours.current) {
-        return
-      }
-      chargementEnCours = true
-
       try {
         const reponse = await fetch(`${API}/reservations/mine`, {
           signal: controller.signal,
@@ -100,7 +95,6 @@ function MesReservationsPage({
           )
         }
       } finally {
-        chargementEnCours = false
         if (!controller.signal.aborted) {
           setChargement(false)
         }
@@ -108,12 +102,7 @@ function MesReservationsPage({
     }
 
     chargerReservations()
-    const intervalle = window.setInterval(
-      chargerReservations,
-      intervalleRafraichissement,
-    )
     return () => {
-      window.clearInterval(intervalle)
       controller.abort()
     }
   }, [jeton, navigate, onJetonInvalide, versionListe])
@@ -150,13 +139,6 @@ function MesReservationsPage({
         )
       }
 
-      setReservations((courantes) =>
-        courantes.map((reservation) =>
-          reservation.id === reservationId
-            ? { ...reservation, statut: 'annulee' }
-            : reservation,
-        ),
-      )
       setErreur('')
       setChargement(true)
       setVersionListe((version) => version + 1)
@@ -168,6 +150,8 @@ function MesReservationsPage({
             ? cause.message
             : 'Une erreur inattendue empêche l’annulation.',
       )
+      setChargement(true)
+      setVersionListe((version) => version + 1)
     } finally {
       annulationEnCours.current = false
       setAnnulationEnCoursId(null)
@@ -186,20 +170,20 @@ function MesReservationsPage({
         <h1 className="text-3xl font-bold">Mes réservations</h1>
         <Link
           to="/"
-          className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 transition hover:border-slate-500 hover:bg-slate-800"
+          className="btn-secondaire"
         >
           Retour à l’accueil
         </Link>
       </div>
 
       {chargement && (
-        <p className="text-slate-400">Chargement de vos réservations…</p>
+        <p role="status" className="info-etat">Chargement de vos réservations…</p>
       )}
 
       {!chargement && erreur && (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-red-300"
+          className="alerte"
         >
           {erreur}
         </p>
@@ -208,14 +192,14 @@ function MesReservationsPage({
       {erreurAnnulation && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-red-300"
+          className="mb-4 alerte"
         >
           {erreurAnnulation}
         </p>
       )}
 
       {!chargement && !erreur && reservations.length === 0 ? (
-        <p className="text-slate-400">Aucune réservation pour le moment.</p>
+        <p className="info-etat">Aucune réservation pour le moment.</p>
       ) : null}
 
       {!chargement && reservations.length > 0 && (
@@ -223,21 +207,21 @@ function MesReservationsPage({
           {reservations.map((reservation) => (
             <li
               key={reservation.id}
-              className="rounded-xl border border-slate-800 bg-slate-900 p-4"
+              className="carte p-4"
             >
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-lg font-semibold">
                     {reservation.chambre?.hotel?.nom ?? 'Hôtel inconnu'}
                   </p>
-                  <p className="text-sm text-slate-400">
+                  <p className="text-sm text-slate-300">
                     Chambre {reservation.chambre?.numero ?? 'inconnue'}
                     {' · '}
                     du {formaterDate(reservation.dateDebut)} au{' '}
                     {formaterDate(reservation.dateFin)}
                   </p>
                 </div>
-                <span className="rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 py-1 text-xs font-medium uppercase tracking-wide text-indigo-300">
+                <span className={`badge ${classesStatut[reservation.statut] ?? classesStatut.annulee}`}>
                   {libellesStatut[reservation.statut] ?? reservation.statut ?? 'Inconnu'}
                 </span>
               </div>
@@ -246,11 +230,11 @@ function MesReservationsPage({
                   type="button"
                   disabled={annulationEnCoursId !== null}
                   onClick={creerGestionnaireAnnulation(reservation.id)}
-                  className="mt-4 rounded-lg border border-red-500/40 px-3 py-2 text-sm font-medium text-red-300 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn-danger mt-4"
                 >
                   {annulationEnCoursId === reservation.id
                     ? 'Annulation…'
-                    : 'Annuler la réservation'}
+                    : 'Annuler'}
                 </button>
               )}
             </li>

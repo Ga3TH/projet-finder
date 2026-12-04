@@ -3,6 +3,7 @@ import prisma from "../prisma.js";
 import {
   authentifier,
   exigeRole,
+  lireId,
   transitionReservationAutorisee,
   validerSchema,
 } from "../middlewares.js";
@@ -80,6 +81,7 @@ router.get(
 
     const reservations = await prisma.reservations.findMany({
       where: { chambre: { hotelId: Number(req.user.hotelId) } },
+      include: { chambre: { include: { hotel: true } } },
     });
 
     return res.json(reservations);
@@ -117,6 +119,8 @@ router.get(
  *         $ref: '#/components/responses/Erreur403'
  *       '404':
  *         $ref: '#/components/responses/Erreur404'
+ *       '409':
+ *         $ref: '#/components/responses/Erreur409'
  */
 router.post(
   "/reservations",
@@ -124,13 +128,15 @@ router.post(
   exigeRole("voyageur"),
   validerSchema(schemaReservation),
   async (req, res) => {
-    const { chambreId, dateDebut, dateFin } = req.body;
+    const {
+      chambreId,
+      dateDebut,
+      dateFin,
+      nbPersonnes,
+      demandeSpeciale,
+    } = req.body;
     const debut = new Date(dateDebut);
     const fin = new Date(dateFin);
-
-    if (Number.isNaN(debut.getTime()) || Number.isNaN(fin.getTime())) {
-      return res.status(400).json({ erreur: "Dates invalides" });
-    }
 
     if (debut >= fin) {
       return res.status(400).json({
@@ -146,12 +152,37 @@ router.post(
       return res.status(404).json({ erreur: "Chambre introuvable" });
     }
 
+    if (nbPersonnes > chambre.capacite) {
+      return res.status(400).json({
+        erreur: "Le nombre de personnes dépasse la capacité de la chambre",
+      });
+    }
+
+    if (!chambre.disponible) {
+      return res.status(409).json({ erreur: "Cette chambre n'est pas disponible" });
+    }
+
+    const reservationExistante = await prisma.reservations.findFirst({
+      where: {
+        chambreId,
+        statut: "confirmee",
+        dateDebut: { lt: fin },
+        dateFin: { gt: debut },
+      },
+    });
+
+    if (reservationExistante) {
+      return res.status(409).json({ erreur: "Cette chambre est déjà réservée" });
+    }
+
     const reservation = await prisma.reservations.create({
       data: {
         chambreId,
         compteId: Number(req.user.id),
         dateDebut: debut,
         dateFin: fin,
+        nbPersonnes,
+        demandeSpeciale: demandeSpeciale ?? null,
         statut: "en_attente",
       },
     });
@@ -207,10 +238,10 @@ router.patch(
   exigeRole("hotelier"),
   validerSchema(schemaUpdateReservation),
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = lireId(req.params.id);
 
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ erreur: "Identifiant invalide" });
+    if (!id) {
+      return res.status(404).json({ erreur: "Réservation introuvable" });
     }
 
     const reservation = await prisma.reservations.findUnique({
@@ -234,6 +265,24 @@ router.patch(
 
     if (!transitionReservationAutorisee(reservation.statut, req.body.statut)) {
       return res.status(409).json({ erreur: "Transition de statut interdite" });
+    }
+
+    if (req.body.statut === "confirmee") {
+      const reservationConcurrente = await prisma.reservations.findFirst({
+        where: {
+          chambreId: reservation.chambreId,
+          id: { not: id },
+          statut: "confirmee",
+          dateDebut: { lt: reservation.dateFin },
+          dateFin: { gt: reservation.dateDebut },
+        },
+      });
+
+      if (reservationConcurrente) {
+        return res.status(409).json({
+          erreur: "Une autre réservation confirmée occupe déjà cette période",
+        });
+      }
     }
 
     const reservationMiseAJour = await prisma.reservations.update({
@@ -285,10 +334,10 @@ router.delete(
   authentifier,
   exigeRole("voyageur"),
   async (req, res) => {
-    const id = Number(req.params.id);
+    const id = lireId(req.params.id);
 
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ erreur: "Identifiant invalide" });
+    if (!id) {
+      return res.status(404).json({ erreur: "Réservation introuvable" });
     }
 
     const reservation = await prisma.reservations.findUnique({
@@ -305,7 +354,8 @@ router.delete(
       });
     }
 
-    if (!["en_attente", "confirmee"].includes(reservation.statut)) {
+    // le voyageur ne peut qu'annuler (voir TRANSITIONS_AUTORISEES)
+    if (!transitionReservationAutorisee(reservation.statut, "annulee")) {
       return res.status(409).json({ erreur: "Annulation impossible" });
     }
 

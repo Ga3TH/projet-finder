@@ -35,6 +35,8 @@ export interface Reservation {
   compteId: number
   dateDebut: string
   dateFin: string
+  nbPersonnes: number
+  demandeSpeciale: string | null
   statut: StatutReservation
   chambre: Chambre
 }
@@ -52,7 +54,11 @@ export interface ComptePublic {
   id: number
   email: string
   role: 'voyageur' | 'hotelier' | 'admin'
+  hotelId: number | null
 }
+
+// Compte connecté (profil renvoyé par /auth/login)
+export type Utilisateur = ComptePublic
 
 export interface ReponseConnexion {
   token: string
@@ -82,7 +88,10 @@ export function estReponseConnexion(
     'role' in valeur.compte &&
     (valeur.compte.role === 'voyageur' ||
       valeur.compte.role === 'hotelier' ||
-      valeur.compte.role === 'admin')
+      valeur.compte.role === 'admin') &&
+    'hotelId' in valeur.compte &&
+    (typeof valeur.compte.hotelId === 'number' ||
+      valeur.compte.hotelId === null)
   )
 }
 
