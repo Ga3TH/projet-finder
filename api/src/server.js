@@ -1,10 +1,6 @@
-import { app, prisma } from "./app.js";
+// src/server.js : le seul fichier qui écoute un port
+import "dotenv/config";
+import app from "./app.js";
 
 const PORT = process.env.PORT ?? 3000;
-const server = app.listen(PORT, () => {
-  console.log(`API sur http://localhost:${PORT}`);
-});
-
-server.on("close", () => {
-  void prisma.$disconnect();
-});
+app.listen(PORT, () => console.log(`API Finder sur http://localhost:${PORT}`));

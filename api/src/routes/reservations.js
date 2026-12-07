@@ -1,50 +1,80 @@
+// src/routes/reservations.js : branché sous /reservations
+// Cycle de vie : en_attente -> confirmee ou refusee (hôtelier) ; en_attente ou confirmee -> annulee (voyageur).
+// Une réservation n'est jamais supprimée : l'annulation change son statut.
 import { Router } from "express";
 import prisma from "../prisma.js";
-import {
-  authentifier,
-  exigeRole,
-  lireId,
-  transitionReservationAutorisee,
-  validerSchema,
-} from "../middlewares.js";
-import { schemaReservation, schemaUpdateReservation } from "../schemas.js";
+import { authRequis, exigeRole, lireId, valider } from "../middlewares.js";
+import { schemaModifReservation, schemaReservation } from "../schemas.js";
 
 const router = Router();
+
+// Chaque clé est un statut actuel, sa valeur la liste des statuts vers lesquels on peut aller
+const TRANSITIONS_AUTORISEES = {
+  en_attente: ["confirmee", "refusee", "annulee"],
+  confirmee: ["annulee"],
+  refusee: [],
+  annulee: [],
+};
+
+function transitionValide(statutActuel, statutVoulu) {
+  return (TRANSITIONS_AUTORISEES[statutActuel] || []).includes(statutVoulu);
+}
+
+// La réponse porte aussi la chambre et son hôtel : l'écran n'a pas à les redemander
+const avecChambre = { chambre: { include: { hotel: true } } };
+
+/**
+ * @openapi
+ * /reservations:
+ *   post:
+ *     tags: [Réservations]
+ *     summary: Réserver une chambre (voyageur) ; la réservation naît en_attente
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content: { application/json: { schema: { $ref: '#/components/schemas/ReservationSaisie' } } }
+ *     responses:
+ *       201: { description: Réservation créée, content: { application/json: { schema: { $ref: '#/components/schemas/Reservation' } } } }
+ *       400: { $ref: '#/components/responses/E400' }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
+ *       404: { $ref: '#/components/responses/E404' }
+ */
+router.post("/", authRequis, exigeRole("voyageur"), valider(schemaReservation), async (req, res) => {
+  const { chambreId, dateArrivee, dateDepart, nbPersonnes, demandeSpeciale } = req.body;
+
+  // La capacité, la chambre fermée et le chevauchement seront refusés par la base au sprint 3 (triggers)
+  if (!(await prisma.chambre.findUnique({ where: { id: chambreId } }))) {
+    return res.status(404).json({ erreur: "Chambre introuvable" });
+  }
+
+  // Le voyageur vient du jeton, jamais du corps
+  const reservation = await prisma.reservation.create({
+    data: { chambreId, voyageurId: req.user.userId, dateArrivee: new Date(dateArrivee), dateDepart: new Date(dateDepart), nbPersonnes, demandeSpeciale },
+  });
+  res.status(201).json(reservation);
+});
 
 /**
  * @openapi
  * /reservations/mine:
  *   get:
  *     tags: [Réservations]
- *     summary: Lister les réservations du voyageur connecté
- *     operationId: listerMesReservations
- *     security:
- *       - bearerAuth: []
+ *     summary: Mes réservations (voyageur), annulées comprises
+ *     security: [{ bearerAuth: [] }]
  *     responses:
- *       '200':
- *         description: Réservations du voyageur connecté.
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Reservation'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
+ *       200: { description: Tableau de réservations, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Reservation' } } } } }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
  */
-router.get("/reservations/mine", authentifier, exigeRole("voyageur"), async (req, res) => {
-  const reservations = await prisma.reservations.findMany({
-    where: { compteId: Number(req.user.id) },
-    include: {
-      chambre: {
-        include: { hotel: true },
-      },
-    },
-  });
-
-  return res.json(reservations);
+router.get("/mine", authRequis, exigeRole("voyageur"), async (req, res) => {
+  res.json(
+    await prisma.reservation.findMany({
+      where: { voyageurId: req.user.userId },
+      include: avecChambre,
+      orderBy: { dateArrivee: "asc" },
+    }),
+  );
 });
 
 /**
@@ -52,320 +82,85 @@ router.get("/reservations/mine", authentifier, exigeRole("voyageur"), async (req
  * /reservations/received:
  *   get:
  *     tags: [Réservations]
- *     summary: Lister les réservations reçues par l'hôtelier connecté
- *     operationId: listerReservationsRecues
- *     security:
- *       - bearerAuth: []
+ *     summary: Réservations reçues par SON hôtel (hôtelier)
+ *     security: [{ bearerAuth: [] }]
  *     responses:
- *       '200':
- *         description: Réservations des chambres de l'hôtel de l'hôtelier.
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Reservation'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
+ *       200: { description: Tableau de réservations avec le voyageur, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Reservation' } } } } }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
  */
-router.get(
-  "/reservations/received",
-  authentifier,
-  exigeRole("hotelier"),
-  async (req, res) => {
-    if (req.user.hotelId === null || req.user.hotelId === undefined) {
-      return res.status(403).json({ erreur: "Aucun hôtel associé à ce compte" });
-    }
-
-    const reservations = await prisma.reservations.findMany({
-      where: { chambre: { hotelId: Number(req.user.hotelId) } },
-      include: { chambre: { include: { hotel: true } } },
-    });
-
-    return res.json(reservations);
-  },
-);
-
-/**
- * @openapi
- * /reservations:
- *   post:
- *     tags: [Réservations]
- *     summary: Réserver une chambre
- *     description: Le statut initial de la réservation est en_attente.
- *     operationId: creerReservation
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/ReservationCreation'
- *     responses:
- *       '201':
- *         description: Réservation créée.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Reservation'
- *       '400':
- *         $ref: '#/components/responses/Erreur400'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
- *       '404':
- *         $ref: '#/components/responses/Erreur404'
- *       '409':
- *         $ref: '#/components/responses/Erreur409'
- */
-router.post(
-  "/reservations",
-  authentifier,
-  exigeRole("voyageur"),
-  validerSchema(schemaReservation),
-  async (req, res) => {
-    const {
-      chambreId,
-      dateDebut,
-      dateFin,
-      nbPersonnes,
-      demandeSpeciale,
-    } = req.body;
-    const debut = new Date(dateDebut);
-    const fin = new Date(dateFin);
-
-    if (debut >= fin) {
-      return res.status(400).json({
-        erreur: "dateDebut doit être strictement avant dateFin",
-      });
-    }
-
-    const chambre = await prisma.chambres.findUnique({
-      where: { id: chambreId },
-    });
-
-    if (!chambre) {
-      return res.status(404).json({ erreur: "Chambre introuvable" });
-    }
-
-    if (nbPersonnes > chambre.capacite) {
-      return res.status(400).json({
-        erreur: "Le nombre de personnes dépasse la capacité de la chambre",
-      });
-    }
-
-    if (!chambre.disponible) {
-      return res.status(409).json({ erreur: "Cette chambre n'est pas disponible" });
-    }
-
-    const reservationExistante = await prisma.reservations.findFirst({
-      where: {
-        chambreId,
-        statut: "confirmee",
-        dateDebut: { lt: fin },
-        dateFin: { gt: debut },
-      },
-    });
-
-    if (reservationExistante) {
-      return res.status(409).json({ erreur: "Cette chambre est déjà réservée" });
-    }
-
-    const reservation = await prisma.reservations.create({
-      data: {
-        chambreId,
-        compteId: Number(req.user.id),
-        dateDebut: debut,
-        dateFin: fin,
-        nbPersonnes,
-        demandeSpeciale: demandeSpeciale ?? null,
-        statut: "en_attente",
-      },
-    });
-
-    return res.status(201).json(reservation);
-  },
-);
+router.get("/received", authRequis, exigeRole("hotelier"), async (req, res) => {
+  res.json(
+    await prisma.reservation.findMany({
+      // la réservation ne porte pas l'hôtel : le filtre se lit sur la chambre liée
+      where: { chambre: { hotelId: req.user.hotelId } },
+      include: { ...avecChambre, voyageur: { select: { nom: true, prenom: true, email: true } } },
+      orderBy: { dateArrivee: "asc" },
+    }),
+  );
+});
 
 /**
  * @openapi
  * /reservations/{id}:
  *   patch:
  *     tags: [Réservations]
- *     summary: Accepter ou refuser une réservation de son hôtel
- *     operationId: modifierStatutReservation
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - name: id
- *         in: path
- *         required: true
- *         description: Identifiant numérique de la réservation.
- *         schema:
- *           type: integer
- *           minimum: 1
+ *     summary: Confirmer ou refuser une réservation de son hôtel (hôtelier)
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
  *     requestBody:
  *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/ReservationModification'
+ *       content: { application/json: { schema: { type: object, required: [statut], properties: { statut: { type: string, enum: [confirmee, refusee] } } } } }
  *     responses:
- *       '200':
- *         description: Statut de la réservation modifié.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Reservation'
- *       '400':
- *         $ref: '#/components/responses/Erreur400'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
- *       '404':
- *         $ref: '#/components/responses/Erreur404'
- *       '409':
- *         $ref: '#/components/responses/Erreur409'
- */
-router.patch(
-  "/reservations/:id",
-  authentifier,
-  exigeRole("hotelier"),
-  validerSchema(schemaUpdateReservation),
-  async (req, res) => {
-    const id = lireId(req.params.id);
-
-    if (!id) {
-      return res.status(404).json({ erreur: "Réservation introuvable" });
-    }
-
-    const reservation = await prisma.reservations.findUnique({
-      where: { id },
-      include: { chambre: { select: { hotelId: true } } },
-    });
-
-    if (!reservation) {
-      return res.status(404).json({ erreur: "Réservation introuvable" });
-    }
-
-    if (
-      req.user.hotelId === null ||
-      req.user.hotelId === undefined ||
-      reservation.chambre.hotelId !== Number(req.user.hotelId)
-    ) {
-      return res.status(403).json({
-        erreur: "Vous ne pouvez modifier que les réservations de votre hôtel",
-      });
-    }
-
-    if (!transitionReservationAutorisee(reservation.statut, req.body.statut)) {
-      return res.status(409).json({ erreur: "Transition de statut interdite" });
-    }
-
-    if (req.body.statut === "confirmee") {
-      const reservationConcurrente = await prisma.reservations.findFirst({
-        where: {
-          chambreId: reservation.chambreId,
-          id: { not: id },
-          statut: "confirmee",
-          dateDebut: { lt: reservation.dateFin },
-          dateFin: { gt: reservation.dateDebut },
-        },
-      });
-
-      if (reservationConcurrente) {
-        return res.status(409).json({
-          erreur: "Une autre réservation confirmée occupe déjà cette période",
-        });
-      }
-    }
-
-    const reservationMiseAJour = await prisma.reservations.update({
-      where: { id },
-      data: { statut: req.body.statut },
-    });
-
-    return res.json(reservationMiseAJour);
-  },
-);
-
-/**
- * @openapi
- * /reservations/{id}:
+ *       200: { description: Réservation mise à jour, content: { application/json: { schema: { $ref: '#/components/schemas/Reservation' } } } }
+ *       400: { $ref: '#/components/responses/E400' }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
+ *       404: { $ref: '#/components/responses/E404' }
+ *       409: { $ref: '#/components/responses/E409' }
  *   delete:
  *     tags: [Réservations]
- *     summary: Annuler sa réservation
- *     operationId: annulerReservation
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - name: id
- *         in: path
- *         required: true
- *         description: Identifiant numérique de la réservation.
- *         schema:
- *           type: integer
- *           minimum: 1
+ *     summary: Annuler sa réservation (voyageur) ; elle reste en base au statut annulee
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
  *     responses:
- *       '200':
- *         description: Réservation annulée.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Reservation'
- *       '400':
- *         $ref: '#/components/responses/Erreur400'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
- *       '404':
- *         $ref: '#/components/responses/Erreur404'
- *       '409':
- *         $ref: '#/components/responses/Erreur409'
+ *       200: { description: Réservation annulée, content: { application/json: { schema: { $ref: '#/components/schemas/Reservation' } } } }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
+ *       404: { $ref: '#/components/responses/E404' }
+ *       409: { $ref: '#/components/responses/E409' }
  */
-router.delete(
-  "/reservations/:id",
-  authentifier,
-  exigeRole("voyageur"),
-  async (req, res) => {
-    const id = lireId(req.params.id);
+router.patch("/:id", authRequis, exigeRole("hotelier"), valider(schemaModifReservation), async (req, res) => {
+  const id = lireId(req.params.id);
+  const reservation = id ? await prisma.reservation.findUnique({ where: { id }, include: { chambre: true } }) : null;
+  const { statut } = req.body;
 
-    if (!id) {
-      return res.status(404).json({ erreur: "Réservation introuvable" });
-    }
+  // Ordre des refus : exister (404), appartenir (403), puis avoir le droit de passer à ce statut (409)
+  if (!reservation) return res.status(404).json({ erreur: "Réservation introuvable" });
+  if (reservation.chambre.hotelId !== req.user.hotelId) {
+    return res.status(403).json({ erreur: "Cette réservation ne concerne pas votre hôtel" });
+  }
+  if (!transitionValide(reservation.statut, statut)) {
+    return res.status(409).json({ erreur: `Passage de ${reservation.statut} à ${statut} interdit` });
+  }
 
-    const reservation = await prisma.reservations.findUnique({
-      where: { id },
-    });
+  res.json(await prisma.reservation.update({ where: { id }, data: { statut } }));
+});
 
-    if (!reservation) {
-      return res.status(404).json({ erreur: "Réservation introuvable" });
-    }
+router.delete("/:id", authRequis, exigeRole("voyageur"), async (req, res) => {
+  const id = lireId(req.params.id);
+  const reservation = id ? await prisma.reservation.findUnique({ where: { id } }) : null;
 
-    if (reservation.compteId !== Number(req.user.id)) {
-      return res.status(403).json({
-        erreur: "Vous ne pouvez annuler que vos propres réservations",
-      });
-    }
+  if (!reservation) return res.status(404).json({ erreur: "Réservation introuvable" });
+  if (reservation.voyageurId !== req.user.userId) {
+    return res.status(403).json({ erreur: "Cette réservation n'est pas la vôtre" });
+  }
+  if (!transitionValide(reservation.statut, "annulee")) {
+    return res.status(409).json({ erreur: `Une réservation ${reservation.statut} ne peut plus être annulée` });
+  }
 
-    // le voyageur ne peut qu'annuler (voir TRANSITIONS_AUTORISEES)
-    if (!transitionReservationAutorisee(reservation.statut, "annulee")) {
-      return res.status(409).json({ erreur: "Annulation impossible" });
-    }
-
-    const reservationAnnulee = await prisma.reservations.update({
-      where: { id },
-      data: { statut: "annulee" },
-    });
-
-    return res.json(reservationAnnulee);
-  },
-);
+  // update et non delete : la trace reste en base
+  res.json(await prisma.reservation.update({ where: { id }, data: { statut: "annulee" } }));
+});
 
 export default router;

@@ -1,77 +1,75 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// prisma/schema.prisma
+// Un modèle par fichier du kit. Le modèle est au singulier, la table (@@map) au pluriel.
+// Les champs sont en camelCase dans le code, les colonnes en snake_case en base (@map).
 
 datasource db {
   provider = "mysql"
-  url = env("DATABASE_URL")
+  url      = env("DATABASE_URL")
 }
+
 generator client {
   provider = "prisma-client-js"
 }
 
-// Début de Notre Model pour la DB
-
-model Hotels {
-  id          Int        @id @default(autoincrement())
+model Hotel {
+  id          Int       @id @default(autoincrement())
   nom         String
   etoiles     Int
   adresse     String
-  codePostal  String        @map("code_postal")
+  codePostal  String    @map("code_postal")
   ville       String
   telephone   String
   email       String
   gerant      String
   description String
-  chambres    Chambres[]
-  comptes     Comptes[]
+  chambres    Chambre[]
+  comptes     Compte[]
 
-  @@map("hotel")
+  @@map("hotels")
 }
 
-model Chambres {
-  id           Int            @id @default(autoincrement())
-  hotelId      Int            @map("hotel_id")
-  hotel        Hotels         @relation(fields: [hotelId], references: [id])
-  numero       Int
+model Chambre {
+  id           Int           @id @default(autoincrement())
+  hotel        Hotel         @relation(fields: [hotelId], references: [id])
+  hotelId      Int           @map("hotel_id")
+  numero       String        // unique seulement à l'intérieur d'un hôtel (README du kit)
   categorie    String
   capacite     Int
-  prixNuit     Int            @map("prix_nuit")
+  prixNuit     Int           @map("prix_nuit")
   description  String
-  disponible   Boolean
-  reservations Reservations[]
+  disponible   Boolean       @default(true)
+  reservations Reservation[]
 
-  @@map("chambre")
+  @@map("chambres")
 }
 
-model Comptes {
-  id              Int            @id @default(autoincrement())
-  role            String
-  email           String         @unique
-  motDePasse      String         @map("mot_de_passe_clair")
-  nom             String
-  prenom          String
-  hotelId         Int?           @map("hotel_id")
-  hotel           Hotels?        @relation(fields: [hotelId], references: [id])
-  telephone       String?
-  reservations    Reservations[]
+// Une seule table pour les trois rôles (stratégie 2) : ce qui n'existe que pour un rôle est optionnel.
+model Compte {
+  id           Int           @id @default(autoincrement())
+  role         String        // voyageur, hotelier ou admin
+  email        String        @unique
+  motDePasse   String        @map("mot_de_passe") // toujours un haché bcrypt, jamais le mot de passe en clair
+  nom          String
+  prenom       String
+  telephone    String?       // voyageur seulement
+  hotel        Hotel?        @relation(fields: [hotelId], references: [id])
+  hotelId      Int?          @map("hotel_id") // hôtelier seulement
+  reservations Reservation[]
 
-  @@map("compte")
+  @@map("comptes")
 }
 
-model Reservations {
-  id         Int      @id @default(autoincrement())
-  chambreId  Int      @map("chambre_id")
-  chambre    Chambres @relation(fields: [chambreId], references: [id])
-  compteId   Int      @map("compte_id")
-  compte     Comptes  @relation(fields: [compteId], references: [id])
-  dateDebut  DateTime @map("date_debut")
-  dateFin    DateTime @map("date_fin")
-  nbPersonnes Int     @default(1) @map("nb_personnes")
-  demandeSpeciale String? @map("demande_speciale") @db.VarChar(500)
-  statut     String
+model Reservation {
+  id              Int      @id @default(autoincrement())
+  chambre         Chambre  @relation(fields: [chambreId], references: [id])
+  chambreId       Int      @map("chambre_id")
+  voyageur        Compte   @relation(fields: [voyageurId], references: [id])
+  voyageurId      Int      @map("voyageur_id")
+  dateArrivee     DateTime @map("date_arrivee") @db.Date
+  dateDepart      DateTime @map("date_depart") @db.Date
+  nbPersonnes     Int      @map("nb_personnes")
+  demandeSpeciale String?  @map("demande_speciale") @db.VarChar(500)
+  statut          String   @default("en_attente") // en_attente, confirmee, refusee, annulee
 
-  @@map("reservation")
+  @@map("reservations")
 }

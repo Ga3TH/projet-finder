@@ -1,221 +1,144 @@
+// src/routes/chambres.js : branché sous /chambres
+// Lectures publiques (recherche, détail) ; écritures réservées à l'hôtelier, sur SON hôtel.
 import { Router } from "express";
 import prisma from "../prisma.js";
-import { authentifier, exigeRole, lireId, validerSchema } from "../middlewares.js";
-import { schemaChambre, schemaUpdateChambre } from "../schemas.js";
+import { authRequis, exigeRole, lireId, valider } from "../middlewares.js";
+import { schemaChambre, schemaModifChambre, schemaRecherche } from "../schemas.js";
 
 const router = Router();
 
 /**
  * @openapi
  * /chambres:
+ *   get:
+ *     tags: [Chambres]
+ *     summary: Recherche publique des chambres (critères tous optionnels et combinables)
+ *     parameters:
+ *       - { in: query, name: hotel, schema: { type: integer }, description: Identifiant de l'hôtel }
+ *       - { in: query, name: date_debut, schema: { type: string, format: date }, description: Arrivée (avec date_fin) }
+ *       - { in: query, name: date_fin, schema: { type: string, format: date }, description: Départ (avec date_debut) }
+ *       - { in: query, name: capacite, schema: { type: integer }, description: Nombre de personnes au moins }
+ *       - { in: query, name: prix_max, schema: { type: integer }, description: Prix par nuit maximum }
+ *       - { in: query, name: categorie, schema: { type: string, enum: [simple, double, familiale, suite] } }
+ *     responses:
+ *       200: { description: Tableau de chambres (éventuellement vide), content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Chambre' } } } } }
+ *       400: { $ref: '#/components/responses/E400' }
  *   post:
  *     tags: [Chambres]
- *     summary: Créer une chambre dans l'hôtel de l'hôtelier connecté
- *     operationId: creerChambre
- *     security:
- *       - bearerAuth: []
+ *     summary: Créer une chambre dans son hôtel (hôtelier)
+ *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/ChambreCreation'
+ *       content: { application/json: { schema: { $ref: '#/components/schemas/ChambreSaisie' } } }
  *     responses:
- *       '201':
- *         description: Chambre créée.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Chambre'
- *       '400':
- *         $ref: '#/components/responses/Erreur400'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
+ *       201: { description: La chambre créée, content: { application/json: { schema: { $ref: '#/components/schemas/Chambre' } } } }
+ *       400: { $ref: '#/components/responses/E400' }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
  */
-router.post(
-  "/chambres",
-  authentifier,
-  exigeRole("hotelier"),
-  validerSchema(schemaChambre),
-  async (req, res) => {
-    const { numero, categorie, capacite, prixNuit, description, disponible } = req.body;
+router.get("/", async (req, res) => {
+  // Les critères se valident comme un corps, mais ils arrivent dans req.query
+  const resultat = schemaRecherche.safeParse(req.query);
+  if (!resultat.success) {
+    return res.status(400).json({ erreur: "Critère de recherche invalide", erreurs: resultat.error.issues });
+  }
+  const { hotel, capacite, prix_max, categorie, date_debut, date_fin } = resultat.data;
 
-    if (req.user.hotelId === null || req.user.hotelId === undefined) {
-      return res.status(403).json({ erreur: "Aucun hôtel associé à ce compte" });
-    }
-
-    const chambre = await prisma.chambres.create({
-      data: {
-        hotelId: Number(req.user.hotelId),
-        numero: Number(numero),
-        categorie: String(categorie),
-        capacite: Number(capacite),
-        prixNuit: Number(prixNuit),
-        description: description ? String(description) : "",
-        disponible: disponible ?? true,
+  // Filtre vide = toutes les chambres ; chaque critère fourni ajoute une condition
+  const filtre = {};
+  if (hotel) filtre.hotelId = hotel;
+  if (capacite) filtre.capacite = { gte: capacite }; // « pour 2 personnes » accepte une chambre de 4
+  if (prix_max) filtre.prixNuit = { lte: prix_max };
+  if (categorie) filtre.categorie = categorie;
+  if (date_debut) {
+    // Écarte la chambre si une réservation CONFIRMÉE chevauche la période :
+    // elle commence avant notre départ ET finit après notre arrivée (le jour de départ reste libre)
+    filtre.reservations = {
+      none: {
+        statut: "confirmee",
+        dateArrivee: { lt: new Date(date_fin) },
+        dateDepart: { gt: new Date(date_debut) },
       },
-    });
+    };
+  }
 
-    return res.status(201).json(chambre);
-  },
-);
+  res.json(await prisma.chambre.findMany({ where: filtre, include: { hotel: true } }));
+});
 
 /**
  * @openapi
  * /chambres/{id}:
+ *   get:
+ *     tags: [Chambres]
+ *     summary: Détail d'une chambre
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+ *     responses:
+ *       200: { description: La chambre et son hôtel, content: { application/json: { schema: { $ref: '#/components/schemas/Chambre' } } } }
+ *       404: { $ref: '#/components/responses/E404' }
  *   patch:
  *     tags: [Chambres]
- *     summary: Modifier une chambre de l'hôtel de l'hôtelier connecté
- *     operationId: modifierChambre
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - name: id
- *         in: path
- *         required: true
- *         description: Identifiant numérique de la chambre.
- *         schema:
- *           type: integer
- *           minimum: 1
+ *     summary: Modifier une chambre de son hôtel (hôtelier propriétaire)
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
  *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/ChambreModification'
+ *       content: { application/json: { schema: { $ref: '#/components/schemas/ChambreSaisie' } } }
  *     responses:
- *       '200':
- *         description: Chambre modifiée.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Chambre'
- *       '400':
- *         $ref: '#/components/responses/Erreur400'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
- *       '404':
- *         $ref: '#/components/responses/Erreur404'
- */
-router.patch(
-  "/chambres/:id",
-  authentifier,
-  exigeRole("hotelier"),
-  validerSchema(schemaUpdateChambre),
-  async (req, res) => {
-    const id = lireId(req.params.id);
-
-    if (!id) {
-      return res.status(404).json({ erreur: "Chambre introuvable" });
-    }
-
-    const chambreExistante = await prisma.chambres.findUnique({
-      where: { id },
-    });
-
-    if (!chambreExistante) {
-      return res.status(404).json({ erreur: "Chambre introuvable" });
-    }
-
-    // 404 d'abord, puis 403 (y compris si l'hôtelier n'a aucun hôtel)
-    if (chambreExistante.hotelId !== Number(req.user.hotelId)) {
-      return res.status(403).json({
-        erreur: "Vous ne pouvez modifier que les chambres de votre hôtel",
-      });
-    }
-
-    const chambre = await prisma.chambres.update({
-      where: { id },
-      data: {
-        ...(req.body.numero !== undefined ? { numero: Number(req.body.numero) } : {}),
-        ...(req.body.categorie !== undefined ? { categorie: String(req.body.categorie) } : {}),
-        ...(req.body.capacite !== undefined ? { capacite: Number(req.body.capacite) } : {}),
-        ...(req.body.prixNuit !== undefined ? { prixNuit: Number(req.body.prixNuit) } : {}),
-        ...(req.body.description !== undefined ? { description: String(req.body.description) } : {}),
-        ...(req.body.disponible !== undefined ? { disponible: Boolean(req.body.disponible) } : {}),
-      },
-    });
-
-    return res.json(chambre);
-  },
-);
-
-/**
- * @openapi
- * /chambres/{id}:
+ *       200: { description: La chambre modifiée, content: { application/json: { schema: { $ref: '#/components/schemas/Chambre' } } } }
+ *       400: { $ref: '#/components/responses/E400' }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
+ *       404: { $ref: '#/components/responses/E404' }
  *   delete:
  *     tags: [Chambres]
- *     summary: Supprimer une chambre de l'hôtel de l'hôtelier connecté
- *     description: Une chambre ayant des réservations ne peut pas être supprimée.
- *     operationId: supprimerChambre
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - name: id
- *         in: path
- *         required: true
- *         description: Identifiant numérique de la chambre.
- *         schema:
- *           type: integer
- *           minimum: 1
+ *     summary: Retirer une chambre de son hôtel (hôtelier propriétaire)
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
  *     responses:
- *       '200':
- *         description: Chambre supprimée.
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Chambre'
- *       '400':
- *         $ref: '#/components/responses/Erreur400'
- *       '401':
- *         $ref: '#/components/responses/Erreur401'
- *       '403':
- *         $ref: '#/components/responses/Erreur403'
- *       '404':
- *         $ref: '#/components/responses/Erreur404'
- *       '409':
- *         $ref: '#/components/responses/Erreur409'
+ *       204: { description: Chambre retirée }
+ *       401: { $ref: '#/components/responses/E401' }
+ *       403: { $ref: '#/components/responses/E403' }
+ *       404: { $ref: '#/components/responses/E404' }
+ *       409: { $ref: '#/components/responses/E409' }
  */
-router.delete(
-  "/chambres/:id",
-  authentifier,
-  exigeRole("hotelier"),
-  async (req, res) => {
-    const id = lireId(req.params.id);
+router.get("/:id", async (req, res) => {
+  const id = lireId(req.params.id);
+  const chambre = id ? await prisma.chambre.findUnique({ where: { id }, include: { hotel: true } }) : null;
+  if (!chambre) return res.status(404).json({ erreur: "Chambre introuvable" });
+  res.json(chambre);
+});
 
-    if (!id) {
-      return res.status(404).json({ erreur: "Chambre introuvable" });
-    }
+router.post("/", authRequis, exigeRole("hotelier"), valider(schemaChambre), async (req, res) => {
+  // L'hôtel vient du jeton, jamais du corps : un hôtelier ne crée que chez lui
+  const chambre = await prisma.chambre.create({
+    data: { description: "", ...req.body, hotelId: req.user.hotelId },
+  });
+  res.status(201).json(chambre);
+});
 
-    const chambre = await prisma.chambres.findUnique({ where: { id } });
+router.patch("/:id", authRequis, exigeRole("hotelier"), valider(schemaModifChambre), async (req, res) => {
+  const id = lireId(req.params.id);
+  const chambre = id ? await prisma.chambre.findUnique({ where: { id } }) : null;
+  // P4a : exister (404), puis P4b : appartenir à l'hôtel du jeton (403)
+  if (!chambre) return res.status(404).json({ erreur: "Chambre introuvable" });
+  if (chambre.hotelId !== req.user.hotelId) {
+    return res.status(403).json({ erreur: "Cette chambre n'est pas dans votre hôtel" });
+  }
+  res.json(await prisma.chambre.update({ where: { id }, data: req.body }));
+});
 
-    if (!chambre) {
-      return res.status(404).json({ erreur: "Chambre introuvable" });
-    }
-
-    if (chambre.hotelId !== Number(req.user.hotelId)) {
-      return res.status(403).json({
-        erreur: "Vous ne pouvez modifier que les chambres de votre hôtel",
-      });
-    }
-
-    const reservations = await prisma.reservations.count({
-      where: { chambreId: id },
-    });
-
-    if (reservations > 0) {
-      return res.status(409).json({
-        erreur: "Impossible de supprimer une chambre avec des réservations",
-      });
-    }
-
-    const chambreSupprimee = await prisma.chambres.delete({ where: { id } });
-    return res.json(chambreSupprimee);
-  },
-);
+router.delete("/:id", authRequis, exigeRole("hotelier"), async (req, res) => {
+  const id = lireId(req.params.id);
+  const chambre = id ? await prisma.chambre.findUnique({ where: { id } }) : null;
+  if (!chambre) return res.status(404).json({ erreur: "Chambre introuvable" });
+  if (chambre.hotelId !== req.user.hotelId) {
+    return res.status(403).json({ erreur: "Cette chambre n'est pas dans votre hôtel" });
+  }
+  // Une réservation n'est jamais effacée : une chambre qui en a ne peut donc pas l'être non plus
+  if (await prisma.reservation.count({ where: { chambreId: id } })) {
+    return res.status(409).json({ erreur: "Cette chambre a des réservations : masquez-la plutôt" });
+  }
+  await prisma.chambre.delete({ where: { id } });
+  res.status(204).end();
+});
 
 export default router;

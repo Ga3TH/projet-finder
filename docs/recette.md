@@ -26,18 +26,16 @@ le seed.
 
 ## Tests automatiques
 
-`npm test` dans `api` lance les tests Vitest/Supertest (`api/tests/*.test.js`).
-Ils vérifient les routes, les codes 400, 401, 403, 404 et 409, et couvrent
-l'authentification, les chambres, la recherche et les réservations. Les
-numéros « TA-xxx » dans les titres de ces tests datent du sprint 1 et ne
-correspondent plus à la numérotation de ce tableau, sauf TA-004.
+`npx prisma db seed` puis `npm test` dans `api` lancent les 10 tests Vitest/Supertest de `api/tests/`
+(`auth.test.js`, `chambres.test.js`, `reservations.test.js`). Leurs titres portent le numéro du TA
+qu'ils prouvent ; parmi eux, au moins un attend 400, un 401, un 403 et un 404.
 
 ## Parcours à vérifier dans le navigateur (à dérouler)
 
 | Action | Résultat attendu | Date | Résultat | Déroulé par |
 | --- | --- | --- | --- | --- |
 | Créer un compte depuis `/inscription`, puis réutiliser la même adresse. | La première inscription mène à la connexion ; la seconde affiche l'erreur de l'API sans vider le formulaire. | à dérouler | à dérouler | |
-| Se connecter puis réserver depuis `/recherche`. | `/reserver/:id` affiche la chambre ; un nombre de personnes supérieur à la capacité est refusé. | à dérouler | à dérouler | |
+| Se connecter puis réserver depuis `/recherche`. | `/reserver/:id` affiche la chambre ; le champ « personnes » ne dépasse pas la capacité. | à dérouler | à dérouler | |
 | Annuler une réservation depuis « Mes réservations ». | La liste est relue ; le statut devient « Annulée » et le bouton disparaît. | à dérouler | à dérouler | |
 | Laisser « Mes réservations », faire confirmer la demande par l'hôtelier, puis revenir sur la page. | Le nouveau statut est affiché (TA-006). | à dérouler | à dérouler | |
 | Se déconnecter depuis une page protégée. | Le menu se met à jour ; `/mes-reservations` redirige vers la connexion. | à dérouler | à dérouler | |

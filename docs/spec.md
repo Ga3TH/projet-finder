@@ -9,7 +9,7 @@ Légende :
 
 # Spec Finder - Sprint 1 [MINIMAL]
 
-Équipe : (noms à compléter par l'étudiant) - Version : v2 du 2026-12-04
+Équipe : (noms à compléter par l'étudiant) - Version : v3 du 2026-12-07
 Règle : relue au début de chaque séance ; chaque amendement est daté dans le
 journal.
 
@@ -58,6 +58,12 @@ NON MESURABLE Temps de réponse de la recherche : pas de jeu de données assez g
 2026-12-04 Vérification par appels API (Claude) : /health 200 {"ok":true} ; /hotels 3 ; /hotels/abc et /hotels/999 404 JSON ; /chambres 32 ; /chambres/abc 404 JSON ; prix_max=89 -> 12 ; TA-004 31 puis 32 ; npm test : 59 tests réussis.
 2026-12-04 Recette : TA-001 à TA-010 déroulés par appel API et consignés dans docs/recette.md ; les parcours dans le navigateur restent à dérouler par l'étudiant.
 2026-12-04 Amendement : mot de passe minimum 8 caractères (TA-003) ; fichiers renommés spec.md et 0002-rafraichissement-par-le-client.md.
+2026-12-07 Relecture contre l'énoncé (avec l'IA, voir docs/ia-journal.md) : modèles au singulier et tables au pluriel (hotels, chambres, comptes, reservations) ; colonne mot_de_passe (elle s'appelait mot_de_passe_clair alors qu'elle contient un haché) ; numero en texte ("101") ; réservation en voyageur_id, date_arrivee, date_depart comme le kit ; migration 20261207100000_francisation, base reconstruite par le seed.
+2026-12-07 Jeton : la charge utile porte userId, role, hotelId (au lieu de id, email). Middlewares renommés authRequis, exigeRole, valider.
+2026-12-07 Routes : un fichier par ressource branché sous son préfixe (GET /chambres et /chambres/:id quittent hotels.js ; /voyageurs/me quitte auth.js) ; critères de GET /chambres validés par un schéma Zod ; hotel n'accepte plus que l'identifiant (§5.4) ; retrait de GET /me et GET /admin/secret, hors §4.2.
+2026-12-07 Périmètre ramené à la fin du sprint 2 : les refus capacité, chambre indisponible et chevauchement à la création viendront des triggers du sprint 3 ; plus de cookie-parser (sprint 3).
+2026-12-07 Tests : 10 tests (au lieu de 59), comme le demande l'étape 9 ; npm test : 10 passed.
+2026-12-07 Front : pages renommées comme l'énoncé (Recherche, Connexion, Inscription, Reservation, MesReservations), jeton dans src/auth.ts, démo Vite retirée ; npx tsc --noEmit, npm run lint et npm run build passent.
 
 ## Sprint 2 - Frontend
 

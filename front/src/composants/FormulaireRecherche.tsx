@@ -1,115 +1,50 @@
-import type { ChangeEvent, FormEventHandler } from 'react'
-import type { CriteresRecherche } from '../types'
-import { DATE_MAX } from '../dates'
+// src/composants/FormulaireRecherche.tsx : les six critères de GET /chambres, en champs contrôlés
+import type { ChangeEvent, FormEvent } from 'react'
+import type { Criteres } from '../types'
 
-const categories = ['simple', 'double', 'familiale', 'suite']
+const CATEGORIES = ['simple', 'double', 'familiale', 'suite']
 
-const classeLabel = 'flex flex-col gap-1 text-sm font-medium text-slate-300'
-const classeChamp =
-  'champ'
-
-interface FormulaireRechercheProps {
-  criteres: CriteresRecherche
-  onChanger: (criteres: CriteresRecherche) => void
-  onRechercher: FormEventHandler<HTMLFormElement>
+type Props = {
+  criteres: Criteres
+  onChanger: (criteres: Criteres) => void
+  onRechercher: (e: FormEvent<HTMLFormElement>) => void
 }
 
-function FormulaireRecherche({
-  criteres,
-  onChanger,
-  onRechercher,
-}: FormulaireRechercheProps) {
-  const changer = (
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) => {
-    const { name, value } = event.target
-    onChanger({ ...criteres, [name]: value })
-  }
+export default function FormulaireRecherche({ criteres, onChanger, onRechercher }: Props) {
+  // copie de l'objet, puis la seule clé qui change (le name du champ)
+  const changer = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    onChanger({ ...criteres, [e.target.name]: e.target.value })
 
   return (
-    <form
-      onSubmit={onRechercher}
-      className="carte grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-    >
-      <label className={classeLabel}>
-        Hôtel
-        <input
-          name="hotel"
-          value={criteres.hotel}
-          onChange={changer}
-          placeholder="Nom ou identifiant"
-          className={classeChamp}
-        />
+    <form onSubmit={onRechercher} className="carte grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <label className="etiquette">
+        Hôtel (numéro 1, 2 ou 3)
+        <input name="hotel" type="number" min="1" value={criteres.hotel} onChange={changer} className="champ" />
       </label>
-      <label className={classeLabel}>
+      <label className="etiquette">
         Arrivée
-        <input
-          type="date"
-          name="date_debut"
-          max={DATE_MAX}
-          value={criteres.date_debut}
-          onChange={changer}
-          className={classeChamp}
-        />
+        <input name="date_debut" type="date" value={criteres.date_debut} onChange={changer} className="champ" />
       </label>
-      <label className={classeLabel}>
+      <label className="etiquette">
         Départ
-        <input
-          type="date"
-          name="date_fin"
-          min={criteres.date_debut || undefined}
-          max={DATE_MAX}
-          value={criteres.date_fin}
-          onChange={changer}
-          className={classeChamp}
-        />
+        <input name="date_fin" type="date" min={criteres.date_debut} value={criteres.date_fin} onChange={changer} className="champ" />
       </label>
-      <label className={classeLabel}>
+      <label className="etiquette">
         Personnes
-        <input
-          type="number"
-          name="capacite"
-          min="1"
-          value={criteres.capacite}
-          onChange={changer}
-          className={classeChamp}
-        />
+        <input name="capacite" type="number" min="1" value={criteres.capacite} onChange={changer} className="champ" />
       </label>
-      <label className={classeLabel}>
+      <label className="etiquette">
         Prix max. par nuit (€)
-        <input
-          type="number"
-          name="prix_max"
-          min="0"
-          value={criteres.prix_max}
-          onChange={changer}
-          className={classeChamp}
-        />
+        <input name="prix_max" type="number" min="1" value={criteres.prix_max} onChange={changer} className="champ" />
       </label>
-      <label className={classeLabel}>
+      <label className="etiquette">
         Catégorie
-        <select
-          name="categorie"
-          value={criteres.categorie}
-          onChange={changer}
-          className={classeChamp}
-        >
+        <select name="categorie" value={criteres.categorie} onChange={changer} className="champ">
           <option value="">Toutes</option>
-          {categories.map((categorie) => (
-            <option key={categorie} value={categorie}>
-              {categorie}
-            </option>
-          ))}
+          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
-      <button
-        type="submit"
-        className="btn-primaire sm:col-span-2 lg:col-span-3"
-      >
-        Rechercher
-      </button>
+      <button type="submit" className="btn-primaire sm:col-span-2 lg:col-span-3">Rechercher</button>
     </form>
   )
 }
-
-export default FormulaireRecherche

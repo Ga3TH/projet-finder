@@ -1,62 +1,26 @@
+// src/composants/FicheChambre.tsx : le détail de la chambre sélectionnée, avec le lien vers la réservation
 import { Link } from 'react-router-dom'
 import type { Chambre, Hotel } from '../types'
 
-interface FicheChambreProps {
+type Props = {
   chambre: Chambre
   hotel: Hotel
-  dateDebutInitiale: string
-  dateFinInitiale: string
+  lienReserver: string // /reserver/:id, avec les dates de la recherche si elles sont connues
   onFermer: () => void
 }
 
-function FicheChambre({
-  chambre,
-  hotel,
-  dateDebutInitiale,
-  dateFinInitiale,
-  onFermer,
-}: FicheChambreProps) {
-  const criteres = new URLSearchParams()
-  if (dateDebutInitiale) criteres.set('date_debut', dateDebutInitiale)
-  if (dateFinInitiale) criteres.set('date_fin', dateFinInitiale)
-  const suffixe = criteres.size > 0 ? `?${criteres.toString()}` : ''
-
+export default function FicheChambre({ chambre, hotel, lienReserver, onFermer }: Props) {
   return (
-    <section
-      aria-label={`Fiche de la chambre ${chambre.numero}`}
-      className="carte space-y-2 border-amber-400/50"
-    >
+    <section className="carte space-y-2 border-amber-400/50">
       <h2 className="text-xl font-semibold">Chambre {chambre.numero}</h2>
-      <p className="text-slate-300">Catégorie : {chambre.categorie}</p>
-      <p className="text-slate-300">
-        Capacité : {chambre.capacite}{' '}
-        {chambre.capacite === 1 ? 'personne' : 'personnes'}
-      </p>
-      <p className="text-slate-300">
-        Prix par nuit :{' '}
-        <span className="font-semibold text-amber-300">
-          {chambre.prixNuit} €
-        </span>
-      </p>
+      <p className="text-slate-300">{chambre.categorie}, {chambre.capacite} personne(s)</p>
+      <p className="text-slate-300"><strong className="text-amber-300">{chambre.prixNuit} €</strong> la nuit</p>
       <p className="text-slate-300">{chambre.description}</p>
-      <p className="text-slate-300">Hôtel : {hotel.nom}</p>
-      <div className="flex flex-wrap gap-3 pt-3">
-        <Link
-          to={`/reserver/${chambre.id}${suffixe}`}
-          className="btn-primaire"
-        >
-          Réserver cette chambre
-        </Link>
-        <button
-          type="button"
-          onClick={onFermer}
-          className="btn-secondaire"
-        >
-          Fermer
-        </button>
+      <p className="text-slate-300">{hotel.nom}</p>
+      <div className="flex gap-3 pt-2">
+        <Link to={lienReserver} className="btn-primaire">Réserver cette chambre</Link>
+        <button type="button" onClick={onFermer} className="btn-secondaire">Fermer</button>
       </div>
     </section>
   )
 }
-
-export default FicheChambre

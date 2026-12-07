@@ -1,51 +1,35 @@
-import type { MouseEventHandler } from 'react'
+// src/composants/ListeChambres.tsx : une ligne par chambre reçue en props, et un message si la liste est vide
 import type { Chambre } from '../types'
 
-interface ListeChambresProps {
+type Props = {
   chambres: Chambre[]
-  chambreSelectionneeId: number | null
-  onChoix: (id: number) => void
+  selection: Chambre | null
+  onChoix: (chambre: Chambre) => void
 }
 
-function ListeChambres({
-  chambres,
-  chambreSelectionneeId,
-  onChoix,
-}: ListeChambresProps) {
-  const creerGestionnaireSelection = (
-    chambreId: number,
-  ): MouseEventHandler<HTMLButtonElement> => () => {
-    onChoix(chambreId)
-  }
-
+export default function ListeChambres({ chambres, selection, onChoix }: Props) {
   if (chambres.length === 0) {
-    return <p className="info-etat">Aucune chambre à afficher.</p>
+    return <p className="info-etat">Aucune chambre ne correspond à la recherche.</p>
   }
 
   return (
     <section className="space-y-3">
-      <p className="text-sm font-medium text-slate-300">
-        {chambres.length} chambres
-      </p>
+      <p className="text-sm text-slate-300">{chambres.length} chambres</p>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {chambres.map((chambre) => (
+          // la clé est l'id : numero n'est unique qu'à l'intérieur d'un hôtel
           <li key={chambre.id}>
             <button
               type="button"
-              aria-pressed={chambre.id === chambreSelectionneeId}
-              onClick={creerGestionnaireSelection(chambre.id)}
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-left transition hover:border-slate-600 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 aria-pressed:border-amber-400 aria-pressed:bg-amber-400/10"
+              aria-pressed={chambre.id === selection?.id}
+              onClick={() => onChoix(chambre)}
+              className="flex w-full justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-left hover:border-slate-600 aria-pressed:border-amber-400"
             >
               <span>
-                <span className="font-semibold">{chambre.numero}</span>
-                <span className="text-slate-300">
-                  {' — '}
-                  {chambre.categorie}, {chambre.capacite} pers.
-                </span>
+                <strong>{chambre.numero}</strong>
+                <span className="text-slate-300"> — {chambre.categorie}, {chambre.capacite} pers. · {chambre.hotel.nom}</span>
               </span>
-              <span className="font-semibold text-amber-300">
-                {chambre.prixNuit} €
-              </span>
+              <span className="font-semibold text-amber-300">{chambre.prixNuit} €</span>
             </button>
           </li>
         ))}
@@ -53,5 +37,3 @@ function ListeChambres({
     </section>
   )
 }
-
-export default ListeChambres

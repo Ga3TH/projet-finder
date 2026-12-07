@@ -3,13 +3,10 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './index.css'
 
-const rootElement = document.getElementById('root')
+const racine = document.getElementById('root')
+if (!racine) throw new Error("L'élément #root est absent de index.html")
 
-if (!rootElement) {
-  throw new Error("L'élément racine #root est absent du document.")
-}
-
-createRoot(rootElement).render(
+createRoot(racine).render(
   <StrictMode>
     <App />
   </StrictMode>,
